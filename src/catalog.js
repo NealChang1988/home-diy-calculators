@@ -30,12 +30,12 @@ const money = (id, key, label) => ({
   hint: "Optional. Type your own price in US dollars. Nothing here is a store price.",
 });
 
-const waste = (value, hint = "From 0 to 50. Use 0 if you do not want extra material.") => ({
-  id: "waste", key: "wastePct", label: "Extra", kind: "number", value, suffix: "%", allowZero: true, hint,
+const waste = (value, hint = "From 0 to 50%. Use 0 if you do not want extra material.") => ({
+  id: "waste", key: "wastePct", label: "Extra (%)", kind: "percent", value, suffix: "%", allowZero: true, hint,
 });
 
-const depth = (value, label = "Depth") => ({
-  id: "thickness", key: "thicknessIn", label, kind: "in", value,
+const depth = (value, label = "Depth", hint = "") => ({
+  id: "thickness", key: "thicknessIn", label, kind: "in", value, ...(hint ? { hint } : {}),
 });
 
 const density = (value, hint = `Starting value ${value} tons per cubic yard. ${SUPPLIER}`) => ({
@@ -54,7 +54,7 @@ function volumeTool(partial) {
       initial: [{ shape: "rect", lengthFt: partial.length, widthFt: partial.width }],
     },
     fields: [
-      depth(partial.depth, partial.depthLabel || "Depth"),
+      depth(partial.depth, partial.depthLabel || "Depth", partial.depthHint || ""),
       ...(partial.tons ? [density(partial.density)] : []),
       ...(partial.bags ? [bag(partial.bag)] : []),
       waste(partial.waste ?? 0),
@@ -82,7 +82,7 @@ export const TOOLS = [
     fields: [
       { id: "paverL", key: "paverLIn", label: "Paver length", kind: "in", value: 4 },
       { id: "paverW", key: "paverWIn", label: "Paver width", kind: "in", value: 8 },
-      waste(10, "From 0 to 50. A straight layout is often counted with 5% extra. A herringbone or curved layout is often counted with 15% extra."),
+      waste(10, "From 0 to 50%. A straight layout is often counted with 5% extra. A herringbone or curved layout is often counted with 15% extra."),
       { id: "baseIn", key: "baseIn", label: "Base depth", kind: "in", value: 4, hint: "The example uses 4 in. Change it to the depth you plan to buy." },
       { id: "sandIn", key: "sandIn", label: "Sand depth", kind: "in", value: 1 },
       bag(0.5),
@@ -110,7 +110,7 @@ export const TOOLS = [
     keywords: "how much mulch do i need yards of mulch mulch bag",
     before: "A 20 ft by 4 ft bed, 3 in deep, in 2 cu ft bags.",
     after: "20 cu ft, 0.741 cu yd, 10 bags at 2 cu ft, or 7 bags at 3 cu ft.",
-    length: 20, width: 4, depth: 3, depthLabel: "Depth", bags: true, bag: 2, tons: false,
+    length: 20, width: 4, depth: 3, depthLabel: "Depth", depthHint: "2–4 in is common.", bags: true, bag: 2, tons: false,
     related: ["soil", "compost", "sand", "sod"],
     faqs: [
       { q: "How much mulch do I need?", a: "For the 20 ft by 4 ft bed at 3 in, you need 20 cubic feet, which is 0.741 cubic yards." },
@@ -174,7 +174,7 @@ export const TOOLS = [
     related: ["paver", "paver-base", "sand", "gravel"],
     faqs: [
       { q: "What does the example need?", a: "12 ft by 16 ft at 1 in is 16 cubic feet, 0.593 cubic yards, 32 bags, and 0.80 tons." },
-      { q: "Which density is the starting value?", a: `1.35 tons per cubic yard. ${SUPPLIER}` },
+      { q: "What density does the calculator start with?", a: `1.35 tons per cubic yard. ${SUPPLIER}` },
       { q: "Can I price the sand?", a: "Type your price per bag or per cubic yard. Leave it blank if you only want the quantity." },
     ],
   }),
@@ -338,7 +338,7 @@ export const TOOLS = [
     after: "3 cu ft. A room 10 ft by 12 ft by 8 ft is 960 cu ft.",
     boxes: { lengthKind: "in", widthKind: "in", heightKind: "in", cap: false, initial: [{ lengthIn: 24, widthIn: 18, heightIn: 12 }] },
     fields: [],
-    limits: "Each side can be up to 10,000 ft (3,048 m). The 36 in depth cap used on material layers does not apply here.",
+    limits: "Each side can be up to 10,000 ft (3,048 m). Height can be more than 36 in on this page.",
     related: ["cubic-yard", "tons", "soil", "sand"],
     faqs: [
       { q: "What is 24 by 18 by 12 in?", a: "3 cubic feet." },
@@ -410,7 +410,7 @@ export const TOOLS = [
     after: "12.5 lb of seed.",
     fields: [
       { id: "area", key: "areaFt2", label: "Lawn area", kind: "area", value: 2500 },
-      { id: "rate", key: "rateLb", label: "Bag rate", kind: "rate", value: 5, hint: "Read the pounds per 1,000 sq ft on the bag. This site does not suggest a seed or a rate." },
+      { id: "rate", key: "rateLb", label: "Bag rate", kind: "rate", value: 5, hint: "Read the pounds per 1,000 sq ft on the bag. This site does not suggest a seed or a rate. Type a rate like 5." },
       { id: "bagLb", key: "bagLb", label: "Bag weight", kind: "number", value: "", optional: true, suffix: "lb", hint: "Optional. If you enter the bag weight, the result includes a bag count." },
     ],
     related: ["sod", "mulch", "soil", "compost"],
@@ -437,7 +437,7 @@ export const TOOLS = [
       { id: "spacing", key: "spacingFt", label: "Distance between posts", kind: "ft", value: 8 },
       { id: "picket", key: "picketIn", label: "Picket width", kind: "in", value: 5.5 },
       { id: "gap", key: "gapIn", label: "Gap between pickets", kind: "in", value: 0, allowZero: true },
-      { id: "rails", key: "rails", label: "Rails per section", kind: "number", value: 2 },
+      { id: "rails", key: "rails", label: "Rails per section", kind: "integer", value: 2 },
     ],
     related: ["deck", "plywood", "board-foot", "linear"],
     faqs: [
@@ -489,7 +489,7 @@ export const TOOLS = [
     fields: [
       { id: "length", key: "lengthFt", label: "Plan length", kind: "ft", value: 40 },
       { id: "width", key: "widthFt", label: "Plan width", kind: "ft", value: 30 },
-      { id: "pitch", key: "pitch", label: "Pitch", kind: "number", value: 6, suffix: "/12", hint: "The rise over 12. A 6/12 pitch uses 6." },
+      { id: "pitch", key: "pitch", label: "Pitch", kind: "pitch", value: 6, suffix: "/12", allowZero: true, hint: "The rise over 12. A 6/12 pitch uses 6. From 0 to 24." },
       waste(10),
       { id: "bundles", key: "bundlesPerSquare", label: "Bundles per square", kind: "number", value: 3, hint: SUPPLIER },
     ],
@@ -515,9 +515,9 @@ export const TOOLS = [
     fields: [
       { id: "perimeter", key: "perimeterFt", label: "Wall perimeter", kind: "ft", value: 140 },
       { id: "height", key: "heightFt", label: "Wall height", kind: "ft", value: 9 },
-      { id: "doors", key: "doors", label: "Doors", kind: "number", value: 2, allowZero: true },
+      { id: "doors", key: "doors", label: "Doors", kind: "integer", value: 2, allowZero: true },
       { id: "doorArea", key: "doorFt2", label: "Area of one door", kind: "area", value: 20 },
-      { id: "windows", key: "windows", label: "Windows", kind: "number", value: 8, allowZero: true },
+      { id: "windows", key: "windows", label: "Windows", kind: "integer", value: 8, allowZero: true },
       { id: "windowArea", key: "windowFt2", label: "Area of one window", kind: "area", value: 15 },
       waste(10),
       { id: "coverage", key: "coverageFt2", label: "Coverage per box", kind: "coverage", value: "", optional: true, hint: "Optional. Leave blank to skip the box count. If you fill it in, use the number on the box." },
@@ -612,11 +612,11 @@ export const TOOLS = [
       { id: "length", key: "lengthFt", label: "Room length", kind: "ft", value: 12 },
       { id: "width", key: "widthFt", label: "Room width", kind: "ft", value: 14 },
       { id: "height", key: "heightFt", label: "Wall height", kind: "ft", value: 8 },
-      { id: "doors", key: "doors", label: "Doors", kind: "number", value: 1, allowZero: true },
+      { id: "doors", key: "doors", label: "Doors", kind: "integer", value: 1, allowZero: true },
       { id: "doorArea", key: "doorFt2", label: "Area of one door", kind: "area", value: 20 },
-      { id: "windows", key: "windows", label: "Windows", kind: "number", value: 2, allowZero: true },
+      { id: "windows", key: "windows", label: "Windows", kind: "integer", value: 2, allowZero: true },
       { id: "windowArea", key: "windowFt2", label: "Area of one window", kind: "area", value: 15 },
-      { id: "coats", key: "coats", label: "Coats", kind: "number", value: 2 },
+      { id: "coats", key: "coats", label: "Coats", kind: "integer", value: 2 },
       { id: "coverage", key: "coverageFt2", label: "Coverage per gallon", kind: "galCoverage", value: 350, hint: `Cans often list 250 to 400 sq ft. ${SUPPLIER}` },
     ],
     related: ["drywall", "wallpaper", "flooring", "tile"],
@@ -644,7 +644,7 @@ export const TOOLS = [
       { id: "tileL", key: "tileLIn", label: "Tile length", kind: "in", value: 12 },
       { id: "tileW", key: "tileWIn", label: "Tile width", kind: "in", value: 24 },
       waste(10),
-      { id: "perBox", key: "perBox", label: "Tiles per box", kind: "number", value: 8 },
+      { id: "perBox", key: "perBox", label: "Tiles per box", kind: "integer", value: 8 },
     ],
     related: ["flooring", "carpet", "paint", "drywall"],
     faqs: [
@@ -722,7 +722,7 @@ export const TOOLS = [
       { id: "length", key: "lengthFt", label: "Length", kind: "ft", value: 15 },
       { id: "width", key: "widthFt", label: "Width", kind: "ft", value: 20 },
       { id: "perBox", key: "perBox", label: "Coverage per box", kind: "coverage", value: 22.5, hint: "Use the square feet printed on the box." },
-      waste(10, "From 0 to 50. A diagonal layout is often counted with 15% extra."),
+      waste(10, "From 0 to 50%. A diagonal layout is often counted with 15% extra."),
     ],
     related: ["carpet", "tile", "paint", "baseboard"],
     faqs: [
@@ -785,22 +785,22 @@ export const TOOLS = [
     title: "Wainscoting Calculator – Panels, Sheets & Trim",
     path: "/wainscoting-calculator/",
     group: "interior",
-    purpose: "Count wainscot panels, full sheets, and trim sticks.",
+    purpose: "Count wainscot panels, full sheets, and trim pieces.",
     description: "Count wainscoting panels, 4×8 sheets, and top and base trim from the wall length.",
-    blurb: "Wainscot panels, sheets, and trim sticks.",
+    blurb: "Wainscot panels, sheets, and trim pieces.",
     keywords: "wainscoting panels trim",
-    before: "46 ft of wall, a 3 ft door, panels 36 in high, 10% extra on the trim, 8 ft sticks.",
-    after: "43 ft of open wall, 11 panels, 6 sheets, and 6 trim sticks for the top and 6 for the base.",
+    before: "46 ft of wall, a 3 ft door, panels 36 in high, 10% extra on the trim, 8 ft pieces.",
+    after: "43 ft of open wall, 11 panels, 6 sheets, and 6 trim pieces for the top and 6 for the base.",
     fields: [
       { id: "length", key: "lengthFt", label: "Wall length", kind: "ft", value: 46 },
       { id: "door", key: "doorFt", label: "Door width", kind: "ft", value: 3, allowZero: true },
       { id: "panelH", key: "panelIn", label: "Panel height", kind: "in", value: 36 },
-      waste(10, "Applied to the trim sticks. From 0 to 50."),
-      { id: "stick", key: "stickFt", label: "Trim stick length", kind: "ft", value: 8 },
+      waste(10, "Applied to the trim pieces. From 0 to 50%."),
+      { id: "piece", key: "stickFt", label: "Trim piece length", kind: "ft", value: 8 },
     ],
     related: ["batten", "baseboard", "drywall", "paint"],
     faqs: [
-      { q: "What does the 46 ft wall need?", a: "After a 3 ft door, 43 ft remains. That is 11 panels. A 4×8 sheet yields 2 panels at 36 in high, so buy 6 sheets. The top trim and the base trim each need 6 sticks of 8 ft after 10% extra." },
+      { q: "What does the 46 ft wall need?", a: "After a 3 ft door, 43 ft remains. That is 11 panels. A 4×8 sheet yields 2 panels at 36 in high, so buy 6 sheets. The top trim and the base trim each need 6 pieces of 8 ft after 10% extra." },
       { q: "How is a panel cut?", a: "Each panel is 4 ft wide. The 8 ft sheet is cut across the panel height." },
       { q: "Can the door be zero?", a: "Yes. Enter 0 when the wall has no door to skip." },
     ],
@@ -822,7 +822,7 @@ export const TOOLS = [
       { id: "height", key: "heightFt", label: "Wall height", kind: "ft", value: 8 },
       { id: "batten", key: "battenIn", label: "Board width", kind: "in", value: 3.5 },
       { id: "gap", key: "gapIn", label: "Gap you want", kind: "in", value: 16, hint: "The result uses the smallest number of boards whose gap is no wider than this." },
-      { id: "rails", key: "rails", label: "Horizontal boards", kind: "number", value: 1, allowZero: true },
+      { id: "rails", key: "rails", label: "Horizontal boards", kind: "integer", value: 1, allowZero: true },
       { id: "boardL", key: "boardFt", label: "Board length", kind: "ft", value: 8 },
       waste(10),
     ],
@@ -839,7 +839,7 @@ export const TOOLS = [
     title: "Baseboard Calculator – Linear Feet & Pieces",
     path: "/baseboard-calculator/",
     group: "interior",
-    purpose: "Turn a room perimeter into baseboard sticks after the door.",
+    purpose: "Find how many baseboard pieces a room needs after subtracting the door.",
     description: "Calculate baseboard in linear feet and in 8, 12, and 16 ft pieces.",
     blurb: "Baseboard length and piece counts.",
     keywords: "baseboard trim pieces",
@@ -853,9 +853,9 @@ export const TOOLS = [
     ],
     related: ["wainscot", "batten", "flooring", "paint"],
     faqs: [
-      { q: "How much baseboard does a 12 by 14 ft room need?", a: "The perimeter is 52 ft. After a 3 ft door, 49 ft remains. With 10% extra, buy 53.9 ft: 7 sticks of 8 ft, or 4 sticks of 16 ft." },
-      { q: "What about 12 ft sticks?", a: "The result lists 8, 12, and 16 ft sticks from the same length." },
-      { q: "Can the door be wider than one opening?", a: "Enter the total door width you want removed. It cannot be longer than the perimeter." },
+      { q: "How much baseboard does a 12 by 14 ft room need?", a: "The perimeter is 52 ft. After a 3 ft door, 49 ft remains. With 10% extra, buy 53.9 ft: 7 pieces of 8 ft, or 4 pieces of 16 ft." },
+      { q: "What about 12 ft pieces?", a: "The result lists 8, 12, and 16 ft pieces from the same length." },
+      { q: "What if the room has more than one door?", a: "Enter the total door width you want removed. It cannot be longer than the perimeter." },
     ],
   },
 ];
@@ -865,7 +865,21 @@ for (const tool of TOOLS) {
     tool.fields = [...tool.fieldsExtra, ...tool.fields];
     delete tool.fieldsExtra;
   }
-  tool.limits = tool.limits || "A side can be up to 10,000 ft (3,048 m). A depth can be up to 36 in (91 cm). Extra material can be from 0 to 50%.";
+  if (!tool.limits) {
+    const ids = new Set((tool.fields || []).map((field) => field.id));
+    const bits = [];
+    if (tool.areas || tool.boxes || tool.rows || ids.has("length") || ids.has("perimeter") || ids.has("span") || ids.has("wall")) {
+      bits.push("A side can be up to 10,000 ft (3,048 m)");
+    }
+    if (ids.has("thickness") || ids.has("baseIn") || ids.has("sandIn") || ids.has("paverL")) {
+      bits.push("A depth can be up to 36 in (91 cm)");
+    }
+    if (ids.has("waste")) bits.push("Extra (%) can be from 0 to 50%");
+    if (ids.has("pitch")) bits.push("Pitch can be from 0 to 24");
+    if (ids.has("tons")) bits.push("Weight can be up to 100,000 tons");
+    tool.limits = bits.length ? `${bits.join(". ")}.` : "Use the numbers on this page.";
+  }
+  tool.defaultsNote = tool.defaultsNote || "Defaults: the filled-in numbers are typical values. Check the product or supplier.";
 }
 
 export function toolById(id) {

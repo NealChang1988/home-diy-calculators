@@ -10,7 +10,9 @@ import {
   parseCanonical,
   parseLength,
   parseNumber,
+  parsePitch,
   round6,
+  storeNumber,
   stripNoise,
   volumeEngine,
 } from "../src/engines.js";
@@ -141,7 +143,7 @@ test("mulch, gravel, and the metric gravel example", () => {
     bagFt3: 0.5,
   });
   assert.equal(lineValue(metric, "Volume"), "1.44 m³");
-  assert.equal(lineValue(metric, "Yards"), "1.883 cu yd");
+  assert.equal(lineValue(metric, "Yards"), "1.883 cu yd (US order unit)");
   assert.equal(lineValue(metric, "Weight"), "2.39 metric tons");
   assert.equal(lineValue(metric, "Bags (0.5 cu ft)"), "102");
 
@@ -154,7 +156,8 @@ test("mulch, gravel, and the metric gravel example", () => {
     bagFt3: 0.5,
   });
   assert.equal(lineValue(switched, "Bags (0.5 cu ft)"), lineValue(gravel, "Bags (0.5 cu ft)"));
-  assert.equal(lineValue(switched, "Yards"), lineValue(gravel, "Yards"));
+  assert.equal(lineValue(switched, "Yards").replace(" (US order unit)", ""), lineValue(gravel, "Yards"));
+  assert.match(lineValue(switched, "Yards"), /\(US order unit\)/);
   assert.match(lineValue(switched, "Weight"), /metric tons/);
   assert.notEqual(lineValue(switched, "Weight"), lineValue(gravel, "Weight"));
 });
@@ -326,7 +329,7 @@ test("every other worked example from the spec", () => {
   assert.equal(lineValue(insulation, "Packages"), "11");
 
   const wainscot = evaluate("wainscot", { lengthFt: 46, doorFt: 3, panelIn: 36, wastePct: 10, stickFt: 8 });
-  assert.equal(lineValue(wainscot, "Open length"), "43 ft");
+  assert.equal(lineValue(wainscot, "Length after the door"), "43 ft");
   assert.equal(lineValue(wainscot, "Panels"), "11");
   assert.equal(lineValue(wainscot, "Sheets"), "6");
   assert.equal(lineValue(wainscot, "Top pieces"), "6");
@@ -340,14 +343,14 @@ test("every other worked example from the spec", () => {
     boardFt: 8,
     wastePct: 10,
   });
-  assert.equal(lineValue(batten, "Vertical boards"), "9");
+  assert.equal(lineValue(batten, "Boards"), "9");
   assert.equal(lineValue(batten, "Gap"), "14.0625 in (14 1/16 in)");
   assert.equal(lineValue(batten, "Total length"), "84 ft");
   assert.equal(lineValue(batten, "With extra"), "92.4 ft");
   assert.equal(lineValue(batten, "Boards to buy"), "12");
 
   const baseboard = evaluate("baseboard", { lengthFt: 12, widthFt: 14, doorFt: 3, wastePct: 10 });
-  assert.equal(lineValue(baseboard, "Open length"), "49 ft");
+  assert.equal(lineValue(baseboard, "Length after the door"), "49 ft");
   assert.equal(lineValue(baseboard, "With extra"), "53.9 ft");
   assert.equal(lineValue(baseboard, "8 ft pieces"), "7");
   assert.equal(lineValue(baseboard, "16 ft pieces"), "4");
@@ -469,7 +472,7 @@ test("a taller board-and-batten wall counts sticks per board", () => {
     wastePct: 0,
   });
   assert.equal(tall.ok, true);
-  assert.equal(lineValue(tall, "Vertical boards"), "9");
+  assert.equal(lineValue(tall, "Boards"), "9");
   assert.equal(lineValue(tall, "Boards to buy"), "20");
   assert.equal(lineValue(tall, "Note"), "Your wall is taller than one 8 ft board. Choose a longer board length or plan a joint.");
 });
@@ -493,5 +496,113 @@ test("US and metric displays keep the same paver count", () => {
   assert.match(lineValue(metric, "Area"), /m²/);
   assert.match(lineValue(metric, "Base weight"), /metric tons/);
   assert.match(lineValue(us, "Base weight"), /tons/);
-  assert.equal(lineValue(us, "Base yards"), lineValue(metric, "Base yards"));
+  assert.equal(lineValue(us, "Base yards"), "2.370 cu yd");
+  assert.equal(lineValue(metric, "Base yards"), "2.370 cu yd (US order unit)");
+  assert.equal(lineValue(metric, "Base yards").replace(" (US order unit)", ""), lineValue(us, "Base yards"));
+});
+
+test("full-precision lengths do not add a bag or a paver", () => {
+  const mulch = evaluate("mulch", {
+    areas: [rect(storeNumber(parseLength("4' 8\"").feet), 12)],
+    thicknessIn: 3,
+    wastePct: 0,
+    bagFt3: 2,
+  });
+  assert.equal(mulch.ok, true);
+  assert.equal(lineValue(mulch, "Bags (2 cu ft)"), "7");
+
+  const paver = (length) => evaluate("paver", {
+    areas: [rect(storeNumber(parseLength(length).feet), 12)],
+    paverLIn: 4,
+    paverWIn: 8,
+    wastePct: 0,
+    baseIn: 4,
+    sandIn: 1,
+    bagFt3: 0.5,
+    baseDensity: 1.4,
+    sandDensity: 1.35,
+  });
+  assert.equal(lineValue(paver("2' 8\""), "Pavers"), "144");
+  assert.equal(lineValue(paver("10' 8\""), "Pavers"), "576");
+  const home = evaluate("paver", {
+    areas: [rect(storeNumber(parseLength("12' 6\"").feet), 16)],
+    paverLIn: 4,
+    paverWIn: 8,
+    wastePct: 10,
+    baseIn: 4,
+    sandIn: 1,
+    bagFt3: 0.5,
+    baseDensity: 1.4,
+    sandDensity: 1.35,
+  });
+  assert.equal(lineValue(home, "Pavers"), "990");
+
+  const tile = evaluate("tile", {
+    lengthFt: storeNumber(parseLength("10' 8\"").feet),
+    widthFt: 12,
+    tileLIn: 12,
+    tileWIn: 12,
+    wastePct: 0,
+    perBox: 8,
+  });
+  assert.equal(lineValue(tile, "Tiles"), "128");
+  assert.equal(lineValue(tile, "Boxes"), "16");
+
+  const gravel = evaluate("gravel", {
+    areas: [rect(25, storeNumber(parseLength("12' 4\"").feet))],
+    thicknessIn: 4,
+    density: 1.4,
+    bagFt3: 0.5,
+    wastePct: 0,
+  });
+  assert.equal(gravel.ok, true, JSON.stringify(gravel.errors));
+  assert.equal(lineValue(gravel, "Volume"), "102.778 cu ft");
+  const over = evaluate("mulch", { areas: [rect(10, 10)], thicknessIn: 3, wastePct: 60, bagFt3: 2 });
+  assert.equal(over.ok, false);
+  assert.match(over.errors[0].message, /Extra \(%\)/);
+  const pitch = evaluate("roof", { lengthFt: 10, widthFt: 10, pitch: 30, wastePct: 0, bundlesPerSquare: 3 });
+  assert.equal(pitch.errors[0].message, "Enter a pitch from 0 to 24.");
+  const flat = evaluate("roof", { lengthFt: 10, widthFt: 10, pitch: 0, wastePct: 0, bundlesPerSquare: 3 });
+  assert.equal(flat.ok, true);
+});
+
+test("a space between two numbers is feet and inches, not one glued number", () => {
+  assert.equal(parseLength("12 6").feet, 12.5);
+  assert.equal(parseLength("12  6").feet, 12.5);
+  assert.equal(parseLength("1 000").feet, 1000);
+  assert.equal(parseNumber("1 000").value, 1000);
+  const home = evaluate("paver", {
+    areas: [rect(parseLength("12 6").feet, 16)],
+    paverLIn: 4,
+    paverWIn: 8,
+    wastePct: 10,
+    baseIn: 4,
+    sandIn: 1,
+    bagFt3: 0.5,
+    baseDensity: 1.4,
+    sandDensity: 1.35,
+  });
+  assert.equal(lineValue(home, "Pavers"), "990");
+  assert.notEqual(lineValue(home, "Pavers"), "9980");
+});
+
+test("common price, percent, pitch, and mixed-fraction spellings parse", () => {
+  assert.equal(parseNumber("$4.50").value, 4.5);
+  assert.equal(parseNumber("10%").value, 10);
+  assert.equal(parsePitch("6/12").value, 6);
+  assert.equal(parseLength("12 1/2").feet, 12.5);
+  assert.equal(parseCanonical("1.5", "integer", "us").ok, false);
+  assert.equal(parseCanonical("2.5", "integer", "us").ok, false);
+  assert.equal(parseCanonical("8", "integer", "us").value, 8);
+  const roof = evaluate("roof", {
+    lengthFt: 40,
+    widthFt: 30,
+    pitch: parsePitch("6/12").value,
+    wastePct: 10,
+    bundlesPerSquare: 3,
+  });
+  assert.equal(roof.ok, true, JSON.stringify(roof.errors));
+  assert.equal(lineValue(roof, "Bundles"), lineValue(evaluate("roof", {
+    lengthFt: 40, widthFt: 30, pitch: 6, wastePct: 10, bundlesPerSquare: 3,
+  }), "Bundles"));
 });

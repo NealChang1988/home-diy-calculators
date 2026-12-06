@@ -4,9 +4,17 @@ import {
   LIMIT_BAD,
   LIMIT_POSITIVE,
   M3_PER_YD3,
+  INTEGER_HINT,
+  LENGTH_HINT,
+  MONEY_HINT,
+  NUMBER_HINT,
+  PERCENT_HINT,
+  PITCH_HINT,
+  RATE_HINT,
   formatCanonical,
+  kgPerCubicMeter,
   parseCanonical,
-  stripNoise,
+  storeNumber,
   unitLabel,
 } from "./engines.js";
 
@@ -47,7 +55,17 @@ function storageRemove(key) {
 
 function canonText(value) {
   if (value == null || value === "" || !Number.isFinite(Number(value))) return "";
-  return String(stripNoise(Number(value)));
+  return String(storeNumber(Number(value)));
+}
+
+function hintFor(kind) {
+  if (kind === "ft" || kind === "in") return LENGTH_HINT;
+  if (kind === "integer") return INTEGER_HINT;
+  if (kind === "money") return MONEY_HINT;
+  if (kind === "rate") return RATE_HINT;
+  if (kind === "percent") return PERCENT_HINT;
+  if (kind === "pitch") return PITCH_HINT;
+  return NUMBER_HINT;
 }
 
 function showActionNote(message, hold) {
@@ -114,6 +132,15 @@ function refreshUnitTags() {
       ? `${size} cu ft (${Math.round(liters * 10) / 10} L)`
       : `${size} cu ft`;
   });
+  document.querySelectorAll("[data-kind='density']").forEach((input) => {
+    const hint = input.closest("label")?.querySelector(".hint");
+    const tons = Number(input.dataset.canonical);
+    if (!hint || !Number.isFinite(tons)) return;
+    const kg = kgPerCubicMeter(tons).toLocaleString("en-US");
+    hint.textContent = unit === "metric"
+      ? `Starting value ${kg} kg/m³ (${tons} tons per cubic yard). Check the product or supplier. Their number can differ.`
+      : `Starting value ${tons} tons per cubic yard (${kg} kg/m³). Check the product or supplier. Their number can differ.`;
+  });
 }
 
 function showValue(input) {
@@ -141,26 +168,24 @@ function markParse(input) {
       return;
     }
     input.dataset.invalid = "1";
-    input.dataset.message = allowZero
-      ? "Enter a number. Use 0 when there is none."
-      : `${LIMIT_POSITIVE} You can type 12, 12 ft 6 in, or 3.8 m.`;
+    input.dataset.message = allowZero ? "Enter a number. Use 0 when there is none." : hintFor(input.dataset.kind);
     return;
   }
   const parsed = parseCanonical(text, input.dataset.kind, unit);
   if (!parsed.ok) {
     input.dataset.invalid = "1";
     delete input.dataset.canonical;
-    input.dataset.message = LIMIT_BAD;
+    input.dataset.message = parsed.reason === "integer" ? INTEGER_HINT : hintFor(input.dataset.kind);
     return;
   }
-  if (!allowZero && input.dataset.kind !== "money" && parsed.value <= 0) {
+  if (!allowZero && input.dataset.kind !== "money" && input.dataset.kind !== "pitch" && parsed.value <= 0) {
     input.dataset.invalid = "1";
     delete input.dataset.canonical;
-    input.dataset.message = LIMIT_POSITIVE;
+    input.dataset.message = input.dataset.kind === "integer" ? INTEGER_HINT : LIMIT_POSITIVE;
     return;
   }
   input.dataset.invalid = "0";
-  input.dataset.canonical = String(stripNoise(parsed.value));
+  input.dataset.canonical = String(storeNumber(parsed.value));
   delete input.dataset.message;
 }
 
@@ -274,7 +299,8 @@ function showErrors(errors) {
     seen.add(error.message);
     const item = document.createElement("p");
     item.className = "error";
-    item.textContent = error.message;
+    const name = fieldName(error.field);
+    item.textContent = name ? `${name}: ${error.message}` : error.message;
     list.append(item);
     const field = error.field ? document.getElementById(error.field) : null;
     if (!field) continue;
@@ -289,13 +315,34 @@ function showErrors(errors) {
   if (formula) formula.textContent = "";
 }
 
+function fieldName(id) {
+  if (!id) return "";
+  const el = document.getElementById(id);
+  const raw = el?.closest("label")?.querySelector(".name")?.textContent || "";
+  return raw.replace(/\s+/g, " ").trim();
+}
+
 function showResult(result) {
   clearFieldErrors();
   const list = document.getElementById("result-list");
   list.replaceChildren();
+  let groupWrap = null;
+  let groupName = "";
   for (const line of result.lines) {
+    if (line.group !== groupName) {
+      groupName = line.group || "";
+      if (groupName) {
+        groupWrap = document.createElement("div");
+        groupWrap.className = "result-group";
+        const heading = document.createElement("h3");
+        heading.textContent = groupName;
+        groupWrap.append(heading);
+        list.append(groupWrap);
+      } else groupWrap = null;
+    }
     const article = document.createElement("article");
-    article.className = line.emphasis ? "stat emphasis" : "stat";
+    article.className = line.hero ? "stat hero" : (line.emphasis ? "stat emphasis" : "stat");
+    if (line.tile) article.classList.add("tile");
     const value = document.createElement("p");
     value.className = "stat-value";
     value.textContent = line.value;
@@ -309,7 +356,7 @@ function showResult(result) {
       note.textContent = line.note;
       article.append(note);
     }
-    list.append(article);
+    (groupWrap || list).append(article);
   }
   const formula = document.getElementById("formula");
   if (formula) formula.textContent = result.formula || "";
@@ -477,64 +524,54 @@ function updatePrint(url) {
     if (el.closest("[hidden]")) return;
     const wrap = el.closest("label");
     const name = wrap?.querySelector(".name")?.textContent?.replace(/\s+/g, " ").trim()
-      || wrap?.textContent?.replace(/\s+/g, " ").trim()
+      || el.getAttribute("aria-label")
       || el.id;
+    if (el.type === "hidden" && el.dataset.part === "shape") {
+      const labels = { rect: "Rectangle", circle: "Circle", triangle: "Triangle", area: "Area" };
+      bits.push(`Shape: ${labels[el.value] || el.value}`);
+      return;
+    }
     if (el.type === "checkbox") {
       bits.push(`${name}: ${el.checked ? "yes" : "no"}`);
       return;
     }
     if (!String(el.value || "").trim()) return;
-    bits.push(`${name}: ${el.value}`);
+    let value = el.tagName === "SELECT" ? (el.selectedOptions[0]?.textContent || el.value) : el.value;
+    if (el.id === "waste" && !value.includes("%")) value = `${value}%`;
+    bits.push(`${name}: ${value}`);
   });
   box.textContent = `${bits.join(" · ")}\n${url || location.href}`;
 }
 
-let barHasResult = false;
-let resultsInView = true;
-
-function resultsAreVisible() {
-  const results = document.getElementById("results");
-  if (!results) return true;
-  const rect = results.getBoundingClientRect();
-  return rect.top < window.innerHeight && rect.bottom > 0;
-}
-
-function syncBarVisibility() {
-  const bar = document.getElementById("result-bar");
-  if (!bar) return;
-  const inView = resultsInView || resultsAreVisible();
-  const show = barHasResult
-    && window.scrollY > 120
-    && !inView
-    && !document.body.classList.contains("input-focus");
-  bar.classList.toggle("is-shown", show);
-  bar.hidden = !show;
+function barLabel(line) {
+  if (!line) return "";
+  if (/(cu |sq |ft\b|yd|m²|m³|ton)/i.test(line.value)) return `${line.label}: ${line.value}`;
+  return `${line.value} ${line.label}`;
 }
 
 function updateBar(result) {
   const bar = document.getElementById("result-bar");
   const text = document.getElementById("result-bar-text");
   if (!bar || !text) return;
-  const main = result?.lines?.find((line) => line.emphasis) || result?.lines?.[0];
-  barHasResult = Boolean(main);
-  text.textContent = main ? `${main.value} ${main.label}` : "";
-  syncBarVisibility();
+  const main = result?.lines?.find((line) => line.hero)
+    || result?.lines?.find((line) => line.emphasis)
+    || result?.lines?.[0];
+  if (!main) {
+    bar.hidden = true;
+    bar.classList.remove("is-shown");
+    text.textContent = "";
+    return;
+  }
+  text.textContent = barLabel(main);
+  bar.hidden = false;
+  bar.classList.add("is-shown");
 }
 
-function watchResultBar() {
-  const results = document.getElementById("results");
-  if (!results || watchResultBar.started) return;
-  watchResultBar.started = true;
-  resultsInView = resultsAreVisible();
-  if ("IntersectionObserver" in window) {
-    const observer = new IntersectionObserver((entries) => {
-      resultsInView = entries.some((entry) => entry.isIntersecting);
-      syncBarVisibility();
-    }, { threshold: 0.05 });
-    observer.observe(results);
-  }
-  window.addEventListener("scroll", syncBarVisibility, { passive: true });
-  syncBarVisibility();
+function placeBar() {
+  const bar = document.getElementById("result-bar");
+  const viewport = window.visualViewport;
+  if (!bar || !viewport) return;
+  bar.style.top = `${viewport.offsetTop}px`;
 }
 
 function remember() {
@@ -553,6 +590,7 @@ function refresh() {
     const url = pageUrl();
     lastSummary = "";
     updatePrint(url);
+    bareShare();
     remember();
     return;
   }
@@ -562,6 +600,7 @@ function refresh() {
     const url = pageUrl();
     updatePrint(url);
     updateBar(null);
+    bareShare();
     remember();
     return;
   }
@@ -573,6 +612,7 @@ function refresh() {
     const url = pageUrl();
     updatePrint(url);
     updateBar(null);
+    bareShare();
     remember();
     return;
   }
@@ -628,6 +668,9 @@ function setShape(area) {
   area.querySelectorAll(".dim").forEach((dim) => {
     dim.hidden = dim.dataset.shape !== shape;
   });
+  area.querySelectorAll("[data-shape-choice]").forEach((button) => {
+    button.setAttribute("aria-pressed", button.dataset.shapeChoice === shape ? "true" : "false");
+  });
 }
 
 function renumber(selector, label) {
@@ -642,15 +685,17 @@ function renumber(selector, label) {
 }
 
 function wireArea(area) {
-  area.querySelectorAll("input").forEach(bindInput);
-  const shape = area.querySelector("[data-part='shape']");
-  if (shape.dataset.boundShape !== "1") {
-    shape.dataset.boundShape = "1";
-    shape.addEventListener("change", () => {
+  area.querySelectorAll("input[data-kind]").forEach(bindInput);
+  area.querySelectorAll("[data-shape-choice]").forEach((button) => {
+    if (button.dataset.boundShape === "1") return;
+    button.dataset.boundShape = "1";
+    button.addEventListener("click", () => {
+      const shape = area.querySelector("[data-part='shape']");
+      shape.value = button.dataset.shapeChoice;
       setShape(area);
       refresh();
     });
-  }
+  });
   const remove = area.querySelector(".remove");
   if (remove) {
     remove.addEventListener("click", () => withBusy(remove, "Removing…", () => {
@@ -980,15 +1025,33 @@ function initChrome() {
   }
   document.querySelectorAll("[data-tool-search]").forEach((input) => {
     input.addEventListener("input", () => filterTools(input.value));
+    input.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return;
+      const live = [...document.querySelectorAll("#search-results a")].filter((link) => !link.closest("[hidden]"));
+      const catalog = [...document.querySelectorAll("#tools-panel [data-tool-name]")].flatMap((node) => {
+        if (node.closest("[hidden]")) return [];
+        const link = node.matches("a") ? node : node.querySelector("a");
+        return link ? [link] : [];
+      });
+      const links = live.length ? live : catalog;
+      if (links.length === 1) {
+        event.preventDefault();
+        window.location.href = links[0].href;
+      }
+    });
   });
   document.addEventListener("focusin", (event) => {
     if (event.target.matches("input, select, textarea")) document.body.classList.add("input-focus");
-    syncBarVisibility();
+    placeBar();
   });
   document.addEventListener("focusout", () => {
     document.body.classList.remove("input-focus");
-    syncBarVisibility();
+    placeBar();
   });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", placeBar);
+    window.visualViewport.addEventListener("scroll", placeBar);
+  }
   const details = document.getElementById("result-details");
   if (details) {
     details.addEventListener("click", (event) => {
@@ -1018,8 +1081,44 @@ function initChrome() {
   }
 }
 
+function adoptVisibleValues() {
+  document.querySelectorAll("input[data-kind]").forEach((input) => {
+    if (!input.value.trim()) return;
+    const shown = input.dataset.canonical == null || input.dataset.canonical === ""
+      ? ""
+      : formatCanonical(Number(input.dataset.canonical), input.dataset.kind, unit);
+    if (input.value.trim() !== String(shown)) markParse(input);
+  });
+}
+
+function clearDimensions() {
+  const ids = new Set(["length", "width", "height", "perimeter", "span", "run", "wall", "area"]);
+  document.querySelectorAll("#areas .area input[data-part], #boxes .repeat input[data-part], #rows .repeat input[data-part]").forEach((input) => {
+    if (input.dataset.part === "shape") return;
+    input.value = "";
+    delete input.dataset.canonical;
+    input.dataset.invalid = "0";
+    input.removeAttribute("aria-invalid");
+  });
+  for (const field of tool.fields) {
+    if (!ids.has(field.id)) continue;
+    const el = document.getElementById(field.id);
+    if (!el || el.type === "checkbox") continue;
+    el.value = "";
+    delete el.dataset.canonical;
+    el.dataset.invalid = "0";
+    el.removeAttribute("aria-invalid");
+  }
+  cleared = false;
+  suppressErrors = true;
+}
+
+function bareShare() {
+  const url = `${location.origin}${location.pathname}`;
+  shareHref(url, url);
+}
+
 function initCalculator() {
-  watchResultBar();
   document.querySelectorAll("#areas .area").forEach(wireArea);
   document.querySelectorAll("#boxes .repeat").forEach((row) => wireRepeat(row, "box"));
   document.querySelectorAll("#rows .repeat").forEach((row) => wireRepeat(row, "row"));
@@ -1027,6 +1126,7 @@ function initCalculator() {
     const el = document.getElementById(field.id);
     if (el) bindInput(el);
   }
+  adoptVisibleValues();
   const urlState = urlSnapshot();
   const saved = storageGet(toolKey(tool.id));
   const savedUnit = storageGet(UNIT_KEY);
@@ -1084,9 +1184,7 @@ function initCalculator() {
   const clear = document.getElementById("clear");
   if (clear) {
     clear.addEventListener("click", () => withBusy(clear, "Clearing…", () => {
-      cleared = true;
-      suppressErrors = true;
-      applySnapshot(emptySnapshot());
+      clearDimensions();
       refresh();
     }));
   }
@@ -1102,10 +1200,16 @@ function initCalculator() {
   }
   const copyResult = document.getElementById("copy-result");
   if (copyResult) {
-    copyResult.addEventListener("click", () => withBusy(copyResult, "Copying…", async () => {
-      if (!lastSummary) return;
-      await copyText(lastSummary);
-    }));
+    copyResult.addEventListener("click", () => {
+      if (document.querySelector("[data-invalid='1']") || !lastSummary) {
+        showActionNote("Fix the red field first.");
+        bareShare();
+        return;
+      }
+      withBusy(copyResult, "Copying…", async () => {
+        await copyText(lastSummary);
+      });
+    });
   }
   const copyLink = document.getElementById("copy-link");
   if (copyLink) {
@@ -1124,6 +1228,11 @@ function initCalculator() {
     if (navigator.share) {
       nativeShare.hidden = false;
       nativeShare.addEventListener("click", () => withBusy(nativeShare, "Sharing…", async () => {
+        if (!lastSummary) {
+          showActionNote("Fix the red field first.");
+          bareShare();
+          return;
+        }
         try {
           await navigator.share({ title: tool.title, text: lastSummary, url: pageUrl() });
         } catch (error) {

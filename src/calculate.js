@@ -174,7 +174,7 @@ function materialLines(unit, areaFt2, vol, options) {
   const lines = [
     { label: "Area", value: displayArea(areaFt2, unit) },
     { label: "Volume", value: displayCuFt(vol.ft3, unit) },
-    { label: "Yards", value: displayYd(vol.yd3), emphasis: true },
+    { label: "Yards", value: unit === "metric" ? `${displayYd(vol.yd3)} (US order unit)` : displayYd(vol.yd3), emphasis: true },
   ];
   if (options.tons) {
     lines.push({ label: "Weight", value: displayTons(vol.yd3, options.density, unit), emphasis: true });
@@ -223,7 +223,9 @@ function runVolume(input, options) {
   const priced = priceLines(errors, input, { bags: vol.bags, yd3: vol.yd3, tons: vol.tons });
   if (errors.length) return fail(errors);
   lines.push(...priced);
-  return finish(lines, options.formula);
+  const done = finish(lines, options.formula);
+  if (options.tons || options.bags) done.sameMaterial = true;
+  return done;
 }
 
 function runPaver(input) {
@@ -247,24 +249,27 @@ function runPaver(input) {
   const sand = volumeEngine({ areaFt2, thicknessIn: sandIn, densityTons: sandDensity, bagFt3 });
   const lines = [
     { label: "Area", value: displayArea(areaFt2, unit) },
-    { label: "Pavers", value: formatInt(counted.count), emphasis: true },
-    { label: "Base volume", value: displayCuFt(base.ft3, unit) },
-    { label: "Base yards", value: displayYd(base.yd3), emphasis: true },
-    { label: "Base bags", value: formatInt(base.bags), emphasis: true },
-    { label: "Base weight", value: displayTons(base.yd3, baseDensity, unit), emphasis: true },
-    { label: "Sand volume", value: displayCuFt(sand.ft3, unit) },
-    { label: "Sand yards", value: displayYd(sand.yd3), emphasis: true },
-    { label: "Sand bags", value: formatInt(sand.bags), emphasis: true },
-    { label: "Sand weight", value: displayTons(sand.yd3, sandDensity, unit), emphasis: true },
+    { label: "Pavers", value: formatInt(counted.count), hero: true },
+    { group: "Base gravel", label: "Base volume", value: displayCuFt(base.ft3, unit) },
+    { group: "Base gravel", label: "Base yards", value: unit === "metric" ? `${displayYd(base.yd3)} (US order unit)` : displayYd(base.yd3) },
+    { group: "Base gravel", label: "Base bags", value: formatInt(base.bags) },
+    { group: "Base gravel", label: "Base weight", value: displayTons(base.yd3, baseDensity, unit) },
+    { group: "Sand", label: "Sand volume", value: displayCuFt(sand.ft3, unit) },
+    { group: "Sand", label: "Sand yards", value: unit === "metric" ? `${displayYd(sand.yd3)} (US order unit)` : displayYd(sand.yd3) },
+    { group: "Sand", label: "Sand bags", value: formatInt(sand.bags) },
+    { group: "Sand", label: "Sand weight", value: displayTons(sand.yd3, sandDensity, unit) },
   ];
   const priced = priceLines(errors, input, { bags: base.bags + sand.bags, yd3: base.yd3 + sand.yd3 });
   if (errors.length) return fail(errors);
   lines.push(...priced);
-  return finish(lines, "Pavers = area ÷ one paver, plus your extra percent, rounded up. Base and sand = area × depth ÷ 12.");
+  const done = finish(lines, "Pavers = area ÷ one paver, plus your extra percent, rounded up. Base and sand = area × depth ÷ 12.");
+  done.sameMaterial = true;
+  return done;
 }
 
 function runCubic(input, { cap = true } = {}) {
   const errors = [];
+  const unit = input.unit === "metric" ? "metric" : "us";
   const boxes = Array.isArray(input.boxes) ? input.boxes : [];
   if (!boxes.length) pushError(errors, "boxes", "Enter a length, width, and height.");
   if (boxes.length > MAX_AREAS) pushError(errors, "boxes", "You can add up to 20 boxes. Remove one to add another.");
@@ -281,7 +286,7 @@ function runCubic(input, { cap = true } = {}) {
   const yd3 = ft3 / 27;
   const lines = [
     { label: "Volume", value: `${formatTrim(ft3, 3)} cu ft`, emphasis: true },
-    { label: "Yards", value: displayYd(yd3), emphasis: true },
+    { label: "Yards", value: unit === "metric" ? `${displayYd(yd3)} (US order unit)` : displayYd(yd3), emphasis: true },
     { label: "Cubic meters", value: `${formatFixed(yd3 * 0.764555, 3)} m³`, emphasis: true },
   ];
   return finish(lines, "Cubic feet = length × width × height. Cubic yards = cubic feet ÷ 27. Cubic meters = cubic yards × 0.764555.");
@@ -304,7 +309,7 @@ function runTons(input) {
   if (errors.length || shortTons == null || yd3 == null) return fail(errors);
   const lines = [
     { label: "Weight", value: unit === "metric" ? `${formatFixed(metricTonsFromShort(shortTons), 2)} metric tons` : `${formatTrim(shortTons, 3)} tons`, emphasis: true },
-    { label: "Yards", value: displayYd(yd3), emphasis: true },
+    { label: "Yards", value: unit === "metric" ? `${displayYd(yd3)} (US order unit)` : displayYd(yd3), emphasis: true },
     { label: "Cubic meters", value: `${formatFixed(yd3 * 0.764555, 3)} m³` },
   ];
   if (unit === "metric") {
@@ -419,7 +424,7 @@ function runRoof(input) {
   const unit = input.unit === "metric" ? "metric" : "us";
   const length = requireSide(errors, "length", input.lengthFt);
   const width = requireSide(errors, "width", input.widthFt);
-  const pitch = requireRange(errors, "pitch", input.pitch, 0, 24, "a pitch from 0 to 24");
+  const pitch = requireRange(errors, "pitch", input.pitch, 0, 24, "a pitch");
   const waste = requireWaste(errors, input.wastePct ?? 0);
   const perSquare = requirePositive(errors, "bundles", input.bundlesPerSquare, "bundles per square");
   if (perSquare && perSquare > 20) pushError(errors, "bundles", "Enter bundles per square from above 0 up to 20.");
@@ -715,7 +720,7 @@ function runWainscot(input) {
   const panelH = requirePositive(errors, "panelH", input.panelIn, "a panel height");
   if (panelH && panelH > 96) pushError(errors, "panelH", "Enter a panel height up to 96 in, the long side of a 4×8 sheet.");
   const waste = requireWaste(errors, input.wastePct ?? 0);
-  const stick = requireSide(errors, "stick", input.stickFt);
+  const stick = requireSide(errors, "piece", input.stickFt);
   if (errors.length) return fail(errors);
   const open = length - door;
   const panels = ceilCount((open * 12) / 48);
@@ -724,7 +729,7 @@ function runWainscot(input) {
   const sheets = ceilCount(panels / perSheet);
   const trim = lengthEngine({ lengthFt: open, wastePct: waste, pieceFt: stick });
   const lines = [
-    { label: "Open length", value: displayFeet(open, unit) },
+    { label: "Length after the door", value: displayFeet(open, unit) },
     { label: "Panels", value: formatInt(panels), emphasis: true },
     { label: "Sheets", value: formatInt(sheets), emphasis: true },
     { label: "Top trim", value: displayFeet(open, unit) },
@@ -732,7 +737,7 @@ function runWainscot(input) {
     { label: "Base trim", value: displayFeet(open, unit) },
     { label: "Base pieces", value: formatInt(trim.count) },
   ];
-  return finish(lines, "Panels = open wall length ÷ 4 ft, rounded up. Each 4×8 sheet is cut across the panel height. Trim pieces = open length, plus your extra percent, ÷ the stick length, rounded up.");
+  return finish(lines, "Panels = the length after the door ÷ 4 ft, rounded up. Each 4×8 sheet is cut across the panel height. Trim pieces = that length, plus your extra percent, ÷ the piece length, rounded up.");
 }
 
 function runBatten(input) {
@@ -761,8 +766,8 @@ function runBatten(input) {
     return fail([{ field: "batten", message: "These boards are wider than the wall. Enter a narrower board or a wider wall." }]);
   }
   const lines = [
-    { label: "Vertical boards", value: formatInt(layout.count), emphasis: true },
-    { label: "Gap", value: formatInches(layout.gap) },
+    { label: "Boards", value: formatInt(layout.count), emphasis: true, tile: true },
+    { label: "Gap", value: formatInches(layout.gap), tile: true },
     { label: "Total length", value: unit === "metric" ? `${formatTrim(layout.lengthFt * FT_TO_M, 2)} m` : `${formatTrim(layout.lengthFt, 2)} ft` },
     { label: "With extra", value: unit === "metric" ? `${formatTrim(layout.withWaste * FT_TO_M, 2)} m` : `${formatTrim(layout.withWaste, 2)} ft` },
     { label: "Boards to buy", value: formatInt(layout.boards), emphasis: true },
@@ -793,13 +798,13 @@ function runBaseboard(input) {
   const open = perimeter - door;
   const needed = open * (1 + waste / 100);
   const lines = [
-    { label: "Open length", value: displayFeet(open, unit) },
+    { label: "Length after the door", value: displayFeet(open, unit) },
     { label: "With extra", value: unit === "metric" ? `${formatTrim(needed * FT_TO_M, 2)} m` : `${formatTrim(needed, 2)} ft`, emphasis: true },
     { label: "8 ft pieces", value: formatInt(ceilCount(needed / 8)), emphasis: true },
     { label: "12 ft pieces", value: formatInt(ceilCount(needed / 12)) },
     { label: "16 ft pieces", value: formatInt(ceilCount(needed / 16)) },
   ];
-  return finish(lines, "Open length = the room perimeter − the door width. Pieces = that length, plus your extra percent, ÷ the stick length, rounded up.");
+  return finish(lines, "Length after the door = the room perimeter − the door width. Pieces = that length, plus your extra percent, ÷ the piece length, rounded up.");
 }
 
 const VOLUME = {
