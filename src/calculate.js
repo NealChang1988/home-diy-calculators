@@ -767,7 +767,16 @@ function runBatten(input) {
     { label: "With extra", value: unit === "metric" ? `${formatTrim(layout.withWaste * FT_TO_M, 2)} m` : `${formatTrim(layout.withWaste, 2)} ft` },
     { label: "Boards to buy", value: formatInt(layout.boards), emphasis: true },
   ];
-  return finish(lines, "Boards are placed at both ends. The count is the smallest number whose gap is no wider than the gap you entered. Horizontal boards are added at the wall width, then your extra percent is applied.");
+  if (layout.tall) {
+    const boardLabel = unit === "metric"
+      ? `${formatTrim(board * FT_TO_M, 2)} m`
+      : `${formatTrim(board, 2)} ft`;
+    lines.push({
+      label: "Note",
+      value: `Your wall is taller than one ${boardLabel} board. Choose a longer board length or plan a joint.`,
+    });
+  }
+  return finish(lines, "Boards are placed at both ends. The count is the smallest number whose gap is no wider than the gap you entered. Horizontal boards are added at the wall width, then your extra percent is applied. When the wall is taller than one board, each vertical board uses enough sticks to cover the height.");
 }
 
 function runBaseboard(input) {

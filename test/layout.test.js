@@ -189,10 +189,73 @@ test("home and three calculators have no horizontal overflow at 375 and 1280", {
           assert.ok(metrics.h1Top >= 0 && metrics.h1Bottom <= metrics.height, `${route} h1 ${JSON.stringify(metrics)}`);
           assert.ok(metrics.inputTop >= 0 && metrics.inputBottom <= metrics.height, `${route} input ${JSON.stringify(metrics)}`);
         }
-        if (route === "/") assert.match(metrics.pavers, /951/);
+        if (route === "/") {
+          assert.match(metrics.pavers, /951/);
+          const search = await evaluate(page.client, `(() => {
+            const input = document.getElementById("tool-search");
+            input.value = "tile";
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+            const link = document.querySelector("#search-results a");
+            const live = document.getElementById("search-live");
+            const circle = document.querySelector('.dim[data-shape="circle"]');
+            const bar = document.getElementById("result-bar");
+            const share = document.getElementById("native-share");
+            return {
+              name: link ? link.textContent : "",
+              liveTop: live.getBoundingClientRect().top,
+              inputBottom: input.getBoundingClientRect().bottom,
+              count: document.getElementById("search-count").textContent,
+              circleHidden: getComputedStyle(circle).display === "none",
+              barDisplay: getComputedStyle(bar).display,
+              shareHidden: share.hidden || getComputedStyle(share).display === "none",
+              pin: document.getElementById("share-pinterest").href,
+            };
+          })()`);
+          assert.equal(search.name, "Tile Calculator");
+          assert.match(search.count, /1 calculator/);
+          assert.ok(search.liveTop >= search.inputBottom - 1, JSON.stringify(search));
+          assert.ok(search.liveTop < search.inputBottom + 120, JSON.stringify(search));
+          assert.equal(search.circleHidden, true);
+          assert.equal(search.shareHidden, true);
+          assert.equal(search.barDisplay, width === 1280 ? "none" : "flex");
+          assert.equal(search.pin.includes("media="), true, search.pin);
+          const desc = new URL(search.pin).searchParams.get("description") || "";
+          assert.ok(desc.trim().endsWith("http") || /https?:\/\/\S+$/.test(desc.trim()), desc);
+        }
         page.ws.close();
       }
     }
+
+    const shapes = await openPage(debugPort, 375, 667, true);
+    for (const route of [
+      "/mulch-calculator/",
+      "/gravel-calculator/",
+      "/paver-base-calculator/",
+      "/paver-sand-calculator/",
+      "/gravel-driveway-calculator/",
+      "/rock-calculator/",
+      "/sand-calculator/",
+      "/soil-calculator/",
+    ]) {
+      await goto(shapes.client, `${origin}${route}`, "document.getElementById('area-0-length')");
+      const hidden = await evaluate(shapes.client, "getComputedStyle(document.querySelector('.dim[data-shape=\"circle\"]')).display");
+      assert.equal(hidden, "none", route);
+    }
+    await goto(shapes.client, `${origin}/pea-gravel-calculator/`, "document.querySelector('[data-part=diameter]')");
+    const pea = await evaluate(shapes.client, `({
+      length: getComputedStyle(document.querySelector('.dim[data-shape="rect"]')).display,
+      diameter: getComputedStyle(document.querySelector('[data-part=diameter]')).display,
+    })`);
+    assert.equal(pea.length, "none");
+    assert.notEqual(pea.diameter, "none");
+    await goto(shapes.client, `${origin}/compost-calculator/`, "document.querySelector('[data-part=area]')");
+    const compost = await evaluate(shapes.client, `({
+      length: getComputedStyle(document.querySelector('.dim[data-shape="rect"]')).display,
+      area: getComputedStyle(document.querySelector('[data-part=area]')).display,
+    })`);
+    assert.equal(compost.length, "none");
+    assert.notEqual(compost.area, "none");
+    shapes.ws.close();
 
     const page = await openPage(debugPort, 375, 667, true);
     await goto(page.client, `${origin}/`, "document.getElementById('area-0-length')");
@@ -213,12 +276,53 @@ test("home and three calculators have no horizontal overflow at 375 and 1280", {
     const cleared = await evaluate(page.client, `(() => {
       document.getElementById("clear").click();
       return new Promise((resolve) => {
-        setTimeout(() => resolve(document.getElementById("result-list").textContent), 50);
+        setTimeout(() => {
+          const before = {
+            errors: document.querySelectorAll("#calculator .is-error").length,
+            text: document.getElementById("result-list").textContent,
+          };
+          document.getElementById("area-0-length").focus();
+          document.getElementById("area-0-length").dispatchEvent(new FocusEvent("blur"));
+          setTimeout(() => resolve({
+            before,
+            after: document.getElementById("result-list").textContent,
+          }), 40);
+        }, 50);
       });
     })()`);
-    assert.match(cleared, /Enter a number/);
-    assert.equal(cleared.includes("NaN"), false);
-    assert.equal(cleared.includes("951"), false);
+    assert.equal(cleared.before.errors, 0);
+    assert.equal(cleared.before.text.includes("951"), false);
+    assert.match(cleared.after, /Enter a number greater than 0/);
+    assert.equal(cleared.after.includes("NaN"), false);
+    const kept = await evaluate(page.client, "location.href");
+    assert.match(kept, /cleared=1/);
+    await goto(page.client, kept, "document.getElementById('area-0-length')");
+    const reloaded = await evaluate(page.client, `(() => new Promise((resolve) => {
+      const start = Date.now();
+      const tick = () => {
+        const length = document.getElementById("area-0-length").value;
+        if (length === "" || Date.now() - start > 1500) {
+          resolve({
+            length,
+            errors: document.querySelectorAll("#calculator .is-error").length,
+          });
+        } else setTimeout(tick, 20);
+      };
+      tick();
+    }))()`);
+    assert.equal(reloaded.length, "");
+    assert.equal(reloaded.errors, 0);
+    const zero = await evaluate(page.client, `(() => {
+      const input = document.getElementById("area-0-length");
+      input.value = "0";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      const zeroText = document.getElementById("result-list").textContent;
+      input.value = ".5";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      return { zeroText, half: input.dataset.canonical };
+    })()`);
+    assert.match(zero.zeroText, /Enter a number greater than 0/);
+    assert.ok(Number(zero.half) > 0);
 
     const copied = await evaluate(page.client, `(() => {
       document.getElementById("reset").click();

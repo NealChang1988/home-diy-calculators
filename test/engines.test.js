@@ -5,10 +5,13 @@ import {
   FT_TO_M,
   areaEngine,
   ceilCount,
+  formatCanonical,
   lengthEngine,
+  parseCanonical,
   parseLength,
   parseNumber,
   round6,
+  stripNoise,
   volumeEngine,
 } from "../src/engines.js";
 
@@ -25,6 +28,8 @@ test("parser accepts feet-inch forms, metric, thousands, and decimal commas", ()
   assert.equal(parseNumber("1,000.5").value, 1000.5);
   assert.equal(parseNumber("12,500").value, 12500);
   assert.equal(parseNumber("3,5").value, 3.5);
+  assert.equal(parseNumber(".5").value, 0.5);
+  assert.equal(parseCanonical(".5", "ft", "us").value, 0.5);
   assert.equal(parseNumber("3,50").value, 3.5);
   assert.equal(parseLength("3,5", "ft").feet, 3.5);
   assert.equal(parseLength("1,000", "ft").feet, 1000);
@@ -432,6 +437,41 @@ test("several areas add, and a triangle is half the rectangle", () => {
   });
   const half = evaluate("mulch", { areas: [rect(10, 8)], thicknessIn: 3, wastePct: 0, bagFt3: 2 });
   assert.equal(lineValue(triangle, "Volume"), lineValue(half, "Volume"));
+});
+
+test("8 cm reloads as 8 after canonical rounding", () => {
+  const parsed = parseCanonical("8", "in", "metric");
+  assert.equal(parsed.ok, true);
+  const stored = String(stripNoise(parsed.value));
+  assert.equal(formatCanonical(Number(stored), "in", "metric"), "8");
+  assert.equal(formatCanonical(parsed.value, "in", "metric"), "8");
+});
+
+test("a taller board-and-batten wall counts sticks per board", () => {
+  const example = evaluate("batten", {
+    wallIn: 144,
+    heightFt: 8,
+    battenIn: 3.5,
+    gapIn: 16,
+    rails: 1,
+    boardFt: 8,
+    wastePct: 10,
+  });
+  assert.equal(lineValue(example, "Boards to buy"), "12");
+  assert.equal(lineValue(example, "Note"), "");
+  const tall = evaluate("batten", {
+    wallIn: 144,
+    heightFt: 10,
+    battenIn: 3.5,
+    gapIn: 16,
+    rails: 1,
+    boardFt: 8,
+    wastePct: 0,
+  });
+  assert.equal(tall.ok, true);
+  assert.equal(lineValue(tall, "Vertical boards"), "9");
+  assert.equal(lineValue(tall, "Boards to buy"), "20");
+  assert.equal(lineValue(tall, "Note"), "Your wall is taller than one 8 ft board. Choose a longer board length or plan a joint.");
 });
 
 test("US and metric displays keep the same paver count", () => {

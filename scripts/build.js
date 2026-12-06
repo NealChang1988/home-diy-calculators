@@ -232,12 +232,15 @@ function blankBox(spec) {
 function calculatorHtml(tool, result) {
   const areas = tool.areas ? `<div id="areas">${tool.areas.initial.map((area, index) => areaBlock(area, index, tool.areas.shapes)).join("")}</div>
     <p class="row-actions"><button type="button" id="add-area" class="secondary">Add area</button></p>
+    <p id="area-cap" class="hint" hidden>You can add up to 20 areas.</p>
     ${areaTemplate(tool.areas.shapes)}` : "";
   const boxes = tool.boxes ? `<div id="boxes">${tool.boxes.initial.map((box, index) => boxBlock(box, index, tool.boxes)).join("")}</div>
     <p class="row-actions"><button type="button" id="add-box" class="secondary">Add box</button></p>
+    <p id="box-cap" class="hint" hidden>You can add up to 20 boxes.</p>
     <template id="box-template">${blankBox(tool.boxes)}</template>` : "";
   const rows = tool.rows ? `<div id="rows" data-mode="${tool.rows.mode}">${tool.rows.initial.map((row, index) => rowBlock(row, index, tool.rows.mode)).join("")}</div>
     <p class="row-actions"><button type="button" id="add-row" class="secondary">Add row</button></p>
+    <p id="row-cap" class="hint" hidden>You can add up to 20 rows.</p>
     <template id="row-template">${rowBlock(tool.rows.mode === "linear" ? { count: "", lengthFt: "" } : { thicknessIn: "", widthIn: "", lengthFt: "", count: "" }, 0, tool.rows.mode)}</template>` : "";
   const stats = result.ok ? result.lines.map((line) => `<article class="${line.emphasis ? "stat emphasis" : "stat"}"><p class="stat-value">${esc(line.value)}</p><p class="stat-label">${esc(line.label)}</p></article>`).join("") : "";
   return `<p class="purpose">${esc(tool.purpose)}</p>
@@ -257,6 +260,7 @@ function calculatorHtml(tool, result) {
     </section>
     <section class="results" id="results" aria-live="polite">
       <h2>Result</h2>
+      <p id="print-summary" class="print-only"></p>
       <div id="result-list">${stats}</div>
       <p id="formula" class="formula">${esc(result.formula || "")}</p>
       <p class="disclaimer">${esc(DISCLAIMER)}</p>
@@ -264,13 +268,17 @@ function calculatorHtml(tool, result) {
         <button type="button" id="copy-result">Copy result</button>
         <button type="button" id="copy-link" class="secondary">Copy link</button>
         <button type="button" id="print-page" class="secondary">Print</button>
-        <button type="button" id="native-share" class="secondary">Share</button>
-        <a class="as-button secondary" id="share-pinterest" href="https://www.pinterest.com/pin/create/button/">Pinterest</a>
-        <a class="as-button secondary" id="share-facebook" href="https://www.facebook.com/sharer/sharer.php">Facebook</a>
-        <a class="as-button secondary" id="share-reddit" href="https://www.reddit.com/submit">Reddit</a>
+        <button type="button" id="native-share" class="secondary" hidden>Share</button>
+        <a class="as-button secondary" id="share-pinterest" href="https://www.pinterest.com/pin/create/button/" target="_blank" rel="noopener">Pinterest</a>
+        <a class="as-button secondary" id="share-facebook" href="https://www.facebook.com/sharer/sharer.php" target="_blank" rel="noopener">Facebook</a>
+        <a class="as-button secondary" id="share-reddit" href="https://www.reddit.com/submit" target="_blank" rel="noopener">Reddit</a>
       </div>
       <p id="action-note" class="hint"></p>
     </section>
+  </div>
+  <div id="result-bar" class="result-bar" hidden>
+    <p id="result-bar-text"></p>
+    <a href="#results" id="result-details">See details</a>
   </div>
   ${howHtml()}
   ${exampleHtml(tool.before, tool.after)}
@@ -319,16 +327,6 @@ function infoPage({ title, description, purpose, sections }) {
       <h1>${esc(title)}</h1>
       <p class="purpose">${esc(purpose)}</p>
       <section class="plain-card"><p class="stay">${esc(STAY_NOTE)}</p>${sections}<p class="disclaimer">${esc(DISCLAIMER)}</p></section>
-      ${howHtml()}
-      ${exampleHtml(
-        "A 12 ft by 16 ft patio, 4 in by 8 in pavers, 10% extra.",
-        "951 pavers, plus base gravel and bedding sand. Open the paver calculator to see the full quantities.",
-      )}
-      ${faqHtml([
-        { q: "Do I need an account?", a: "No. The calculators run in your browser and do not ask you to sign in." },
-        { q: "Where do my numbers go?", a: "They stay on this device. Nothing you type is uploaded." },
-        { q: "Will the site show ads?", a: "It may later show third-party ads such as Google AdSense. Those companies may set cookies to measure and limit ads." },
-      ])}
       ${relatedHtml(["paver", "mulch", "gravel", "paint"])}
     </main>
     ${footerHtml()}`;
@@ -348,7 +346,7 @@ export async function buildSite({ outDir = path.join(root, "dist"), siteUrl, noi
     const result = exampleResult(tool);
     if (!result.ok) throw new Error(`Example failed for ${tool.id}: ${JSON.stringify(result.errors)}`);
     const home = tool.id === "paver";
-    const finder = home ? `<div class="finder"><label class="field" for="tool-search"><span class="name">Search calculators</span><input id="tool-search" data-tool-search type="search" placeholder="Search calculators"></label>${featuredHtml()}</div>` : "";
+    const finder = home ? `<div class="finder"><label class="field" for="tool-search"><span class="name">Search calculators</span><input id="tool-search" data-tool-search type="search" placeholder="Search calculators"></label><div id="search-live" hidden><ul id="search-results"></ul><p id="search-count" aria-live="polite"></p><p id="search-empty" hidden>No calculators match…</p></div>${featuredHtml()}</div>` : "";
     const catalog = home ? `<h2>All calculators</h2>${catalogHtml("rest")}` : "";
     const body = `${headerHtml({ home, calculator: true })}
       <main>
