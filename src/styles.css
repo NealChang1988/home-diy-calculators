@@ -307,9 +307,9 @@ th, td {
 }
 
 @media (max-width: 959px) {
-  .result-bar { display: flex; }
-  body.input-focus .result-bar { display: none; }
-  body:has(.result-bar:not([hidden])) { padding-bottom: 4.75rem; }
+  .result-bar.is-shown { display: flex; }
+  body.input-focus .result-bar { display: none !important; }
+  body:has(.result-bar.is-shown:not([hidden])) { padding-bottom: 4.75rem; }
 }
 
 @media (min-width: 960px) {

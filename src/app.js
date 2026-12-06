@@ -89,6 +89,7 @@ function withBusy(button, label, action) {
       .finally(() => {
         button.disabled = false;
         button.textContent = previous;
+        updateCaps();
       });
   });
 }
@@ -488,18 +489,52 @@ function updatePrint(url) {
   box.textContent = `${bits.join(" · ")}\n${url || location.href}`;
 }
 
+let barHasResult = false;
+let resultsInView = true;
+
+function resultsAreVisible() {
+  const results = document.getElementById("results");
+  if (!results) return true;
+  const rect = results.getBoundingClientRect();
+  return rect.top < window.innerHeight && rect.bottom > 0;
+}
+
+function syncBarVisibility() {
+  const bar = document.getElementById("result-bar");
+  if (!bar) return;
+  const inView = resultsInView || resultsAreVisible();
+  const show = barHasResult
+    && window.scrollY > 120
+    && !inView
+    && !document.body.classList.contains("input-focus");
+  bar.classList.toggle("is-shown", show);
+  bar.hidden = !show;
+}
+
 function updateBar(result) {
   const bar = document.getElementById("result-bar");
   const text = document.getElementById("result-bar-text");
   if (!bar || !text) return;
   const main = result?.lines?.find((line) => line.emphasis) || result?.lines?.[0];
-  if (!main) {
-    bar.hidden = true;
-    text.textContent = "";
-    return;
+  barHasResult = Boolean(main);
+  text.textContent = main ? `${main.value} ${main.label}` : "";
+  syncBarVisibility();
+}
+
+function watchResultBar() {
+  const results = document.getElementById("results");
+  if (!results || watchResultBar.started) return;
+  watchResultBar.started = true;
+  resultsInView = resultsAreVisible();
+  if ("IntersectionObserver" in window) {
+    const observer = new IntersectionObserver((entries) => {
+      resultsInView = entries.some((entry) => entry.isIntersecting);
+      syncBarVisibility();
+    }, { threshold: 0.05 });
+    observer.observe(results);
   }
-  text.textContent = `${main.value} ${main.label}`;
-  bar.hidden = false;
+  window.addEventListener("scroll", syncBarVisibility, { passive: true });
+  syncBarVisibility();
 }
 
 function remember() {
@@ -641,6 +676,10 @@ function wireRepeat(row, kind) {
 
 function addFromTemplate(templateId, hostId, wire, label) {
   const host = document.getElementById(hostId);
+  if (!host || host.querySelectorAll(".area, .repeat").length >= 20) {
+    updateCaps();
+    return;
+  }
   const fragment = document.getElementById(templateId).content.cloneNode(true);
   const node = fragment.querySelector(".area, .repeat");
   host.append(node);
@@ -944,9 +983,11 @@ function initChrome() {
   });
   document.addEventListener("focusin", (event) => {
     if (event.target.matches("input, select, textarea")) document.body.classList.add("input-focus");
+    syncBarVisibility();
   });
   document.addEventListener("focusout", () => {
     document.body.classList.remove("input-focus");
+    syncBarVisibility();
   });
   const details = document.getElementById("result-details");
   if (details) {
@@ -978,6 +1019,7 @@ function initChrome() {
 }
 
 function initCalculator() {
+  watchResultBar();
   document.querySelectorAll("#areas .area").forEach(wireArea);
   document.querySelectorAll("#boxes .repeat").forEach((row) => wireRepeat(row, "box"));
   document.querySelectorAll("#rows .repeat").forEach((row) => wireRepeat(row, "row"));
@@ -1005,21 +1047,39 @@ function initCalculator() {
   }
   const addArea = document.getElementById("add-area");
   if (addArea) {
-    addArea.addEventListener("click", () => withBusy(addArea, "Adding…", () => {
-      addFromTemplate("area-template", "areas", wireArea, "Area");
-    }));
+    addArea.addEventListener("click", () => {
+      if (document.querySelectorAll("#areas .area").length >= 20) {
+        updateCaps();
+        return;
+      }
+      withBusy(addArea, "Adding…", () => {
+        addFromTemplate("area-template", "areas", wireArea, "Area");
+      });
+    });
   }
   const addBox = document.getElementById("add-box");
   if (addBox) {
-    addBox.addEventListener("click", () => withBusy(addBox, "Adding…", () => {
-      addFromTemplate("box-template", "boxes", (node) => wireRepeat(node, "box"), "Box");
-    }));
+    addBox.addEventListener("click", () => {
+      if (document.querySelectorAll("#boxes .repeat").length >= 20) {
+        updateCaps();
+        return;
+      }
+      withBusy(addBox, "Adding…", () => {
+        addFromTemplate("box-template", "boxes", (node) => wireRepeat(node, "box"), "Box");
+      });
+    });
   }
   const addRow = document.getElementById("add-row");
   if (addRow) {
-    addRow.addEventListener("click", () => withBusy(addRow, "Adding…", () => {
-      addFromTemplate("row-template", "rows", (node) => wireRepeat(node, "row"), "Row");
-    }));
+    addRow.addEventListener("click", () => {
+      if (document.querySelectorAll("#rows .repeat").length >= 20) {
+        updateCaps();
+        return;
+      }
+      withBusy(addRow, "Adding…", () => {
+        addFromTemplate("row-template", "rows", (node) => wireRepeat(node, "row"), "Row");
+      });
+    });
   }
   const clear = document.getElementById("clear");
   if (clear) {
