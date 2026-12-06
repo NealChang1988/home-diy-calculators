@@ -217,7 +217,7 @@ test("home and three calculators have no horizontal overflow at 375 and 1280", {
           assert.ok(search.liveTop < search.inputBottom + 120, JSON.stringify(search));
           assert.equal(search.circleHidden, true);
           assert.equal(search.shareHidden, true);
-          assert.equal(search.barDisplay, width === 1280 ? "none" : "flex");
+          assert.equal(search.barDisplay, "none");
           assert.equal(search.pin.includes("media="), true, search.pin);
           const desc = new URL(search.pin).searchParams.get("description") || "";
           assert.ok(desc.trim().endsWith("http") || /https?:\/\/\S+$/.test(desc.trim()), desc);
@@ -256,6 +256,86 @@ test("home and three calculators have no horizontal overflow at 375 and 1280", {
     assert.equal(compost.length, "none");
     assert.notEqual(compost.area, "none");
     shapes.ws.close();
+
+    const phone = await openPage(debugPort, 375, 812, true);
+    for (const [route, sel] of [
+      ["/mulch-calculator/", "#thickness"],
+      ["/gravel-calculator/", "#thickness"],
+      ["/", "#add-area"],
+      ["/paint-calculator/", "#windows"],
+      ["/roofing-calculator/", "#bundles"],
+    ]) {
+      await goto(phone.client, `${origin}${route}`, `document.querySelector(${JSON.stringify(sel)})`);
+      const hit = await evaluate(phone.client, `(() => {
+        const el = document.querySelector(${JSON.stringify(sel)});
+        const bar = document.getElementById("result-bar");
+        const a = el.getBoundingClientRect();
+        const b = bar.getBoundingClientRect();
+        const shown = getComputedStyle(bar).display !== "none";
+        const overlap = shown && !(a.bottom <= b.top || a.top >= b.bottom || a.right <= b.left || a.left >= b.right);
+        return { overlap, shown, bottom: a.bottom, height: window.innerHeight, display: getComputedStyle(bar).display };
+      })()`);
+      assert.equal(hit.shown, false, `${route} ${JSON.stringify(hit)}`);
+      assert.equal(hit.overlap, false, `${route} ${JSON.stringify(hit)}`);
+      assert.ok(hit.bottom > 0, `${route} ${JSON.stringify(hit)}`);
+    }
+    await goto(phone.client, `${origin}/`, "document.getElementById('add-area')");
+    const scrolled = await evaluate(phone.client, `(() => {
+      const results = document.getElementById("results");
+      const gap = results.offsetTop - window.innerHeight - 80;
+      window.scrollTo(0, Math.max(160, gap));
+      return new Promise((resolve) => {
+        setTimeout(() => {
+          const shown = getComputedStyle(document.getElementById("result-bar")).display;
+          const field = document.getElementById("area-0-length");
+          field.focus({ preventScroll: true });
+          field.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+          const focused = getComputedStyle(document.getElementById("result-bar")).display;
+          window.scrollTo(0, 0);
+          setTimeout(() => resolve({
+            shown,
+            focused,
+            top: getComputedStyle(document.getElementById("result-bar")).display,
+            y: gap,
+          }), 50);
+        }, 80);
+      });
+    })()`);
+    assert.equal(scrolled.shown, "flex", JSON.stringify(scrolled));
+    assert.equal(scrolled.focused, "none", JSON.stringify(scrolled));
+    assert.equal(scrolled.top, "none", JSON.stringify(scrolled));
+    await goto(phone.client, `${origin}/mulch-calculator/`, "document.getElementById('add-area')");
+    const cap = await evaluate(phone.client, `(() => {
+      const button = document.getElementById("add-area");
+      const wait = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const run = async () => {
+        while (document.querySelectorAll("#areas .area").length < 20) {
+          button.click();
+          await wait();
+        }
+        await wait();
+        const at20 = document.querySelectorAll("#areas .area").length;
+        const disabled = button.disabled;
+        const noteHidden = document.getElementById("area-cap").hidden;
+        button.disabled = false;
+        button.click();
+        await wait();
+        return {
+          at20,
+          disabled,
+          noteHidden,
+          after: document.querySelectorAll("#areas .area").length,
+          stillDisabled: button.disabled,
+        };
+      };
+      return run();
+    })()`);
+    assert.equal(cap.at20, 20);
+    assert.equal(cap.disabled, true);
+    assert.equal(cap.noteHidden, false);
+    assert.equal(cap.after, 20);
+    assert.equal(cap.stillDisabled, true);
+    phone.ws.close();
 
     const page = await openPage(debugPort, 375, 667, true);
     await goto(page.client, `${origin}/`, "document.getElementById('area-0-length')");
