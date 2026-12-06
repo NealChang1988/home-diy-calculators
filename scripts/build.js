@@ -1,0 +1,482 @@
+import { mkdir, readFile, writeFile, cp } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+  DISCLAIMER,
+  EMAIL,
+  FEATURED,
+  GROUPS,
+  HOW,
+  SAVE_NOTE,
+  SITE_NAME,
+  STAY_NOTE,
+  TOOLS,
+  exampleResult,
+  toolById,
+} from "../src/catalog.js";
+import { formatCanonical, unitLabel } from "../src/engines.js";
+import { faviconSvg, iconPng, ogPng } from "./png.js";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+export function normalizeSiteUrl(raw) {
+  const value = raw || "http://127.0.0.1:8787";
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error("SITE_URL must be an absolute http(s) URL");
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("SITE_URL must be http or https");
+  if (url.username || url.password) throw new Error("SITE_URL must not include a password");
+  if (url.pathname !== "/" && url.pathname !== "") throw new Error("SITE_URL must be an origin without a path");
+  if (url.search || url.hash) throw new Error("SITE_URL must not include a query or hash");
+  return url.origin;
+}
+
+export function noindexRequested(value = process.env.NOINDEX) {
+  return value === "1" || value === "true" || value === "TRUE";
+}
+
+function unitTag(kind) {
+  const label = unitLabel(kind, "us");
+  if (!label) return "";
+  return `<span class="unit-tag" data-unit-kind="${esc(kind)}">(${esc(label)})</span>`;
+}
+
+function esc(value) {
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function outputFile(urlPath) {
+  if (urlPath === "/") return "index.html";
+  if (urlPath.endsWith("/")) return `${urlPath.slice(1)}index.html`;
+  return `${urlPath.slice(1)}.html`;
+}
+
+const ICONS = [
+  `<svg viewBox="0 0 24 24" aria-hidden="true" width="28" height="28"><path fill="currentColor" d="M3 17.2V21h3.8l11-11-3.8-3.8-11 11zM20.7 7.1a1 1 0 0 0 0-1.4l-2.4-2.4a1 1 0 0 0-1.4 0l-1.8 1.8 3.8 3.8 1.8-1.8z"/></svg>`,
+  `<svg viewBox="0 0 24 24" aria-hidden="true" width="28" height="28"><path fill="currentColor" d="M5 5h14v2H5V5zm0 6h14v2H5v-2zm0 6h9v2H5v-2z"/></svg>`,
+  `<svg viewBox="0 0 24 24" aria-hidden="true" width="28" height="28"><path fill="currentColor" d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11v14z"/></svg>`,
+];
+
+const SHAPE_LABELS = {
+  rect: "Rectangle",
+  circle: "Circle",
+  triangle: "Triangle",
+  area: "Area only",
+};
+
+function toolLink(item) {
+  return `<li data-tool-name="${esc(item.name)}" data-keywords="${esc(item.keywords)}" data-blurb="${esc(item.blurb)}"><a href="${item.path}">${esc(item.name)}</a> <span class="blurb">${esc(item.blurb)}</span></li>`;
+}
+
+function catalogHtml(mode) {
+  const groups = GROUPS.map((group) => {
+    const items = TOOLS.filter((item) => item.group === group.id && (mode === "all" || !FEATURED.includes(item.id)));
+    if (!items.length) return "";
+    return `<details class="group"><summary>${esc(group.name)}</summary><ul>${items.map(toolLink).join("")}</ul></details>`;
+  }).join("");
+  return `<div class="catalog">${groups}<p data-search-empty hidden>No matching calculator.</p></div>`;
+}
+
+function featuredHtml() {
+  const links = FEATURED.map((id) => {
+    const item = toolById(id);
+    return `<a href="${item.path}" data-tool-name="${esc(item.name)}" data-keywords="${esc(item.keywords)}" data-blurb="${esc(item.blurb)}">${esc(item.name)}</a>`;
+  }).join("");
+  return `<div class="featured-scroll"><div class="featured">${links}</div></div>`;
+}
+
+function headerHtml({ home, calculator }) {
+  const units = calculator ? `<div class="unit-switch" role="group" aria-label="Units">
+      <button type="button" id="unit-us" aria-pressed="true">US units</button>
+      <button type="button" id="unit-metric" aria-pressed="false">Metric</button>
+    </div>` : "";
+  const menu = home ? "" : `<button type="button" class="tools-toggle secondary" aria-expanded="false" aria-controls="tools-panel">Tools</button>
+    <div id="tools-panel" hidden>
+      <label class="field" for="menu-search"><span class="name">Search calculators</span>
+        <input id="menu-search" data-tool-search type="search" placeholder="Search calculators">
+      </label>
+      ${catalogHtml("all")}
+    </div>`;
+  return `<header class="site-header">
+    <a class="wordmark" href="/">${esc(SITE_NAME)}</a>
+    ${units}
+    ${menu}
+  </header>`;
+}
+
+function footerHtml() {
+  return `<footer class="site-footer">
+    <nav aria-label="Site">
+      <a href="/about">About</a>
+      <a href="/privacy">Privacy Policy</a>
+      <a href="mailto:${EMAIL}">Contact</a>
+    </nav>
+    <p class="install-hint">To keep this calculator on your phone, add it to your home screen from the browser menu.</p>
+  </footer>`;
+}
+
+function howHtml() {
+  const items = HOW.map((sentence, index) => `<li>${ICONS[index]}<p>${esc(sentence)}</p></li>`).join("");
+  return `<section class="how" aria-labelledby="how-title"><h2 id="how-title">How to use it</h2><ol>${items}</ol></section>`;
+}
+
+function exampleHtml(before, after) {
+  return `<section class="example"><h2>Example</h2><table><thead><tr><th>Before</th><th>After</th></tr></thead><tbody><tr><td>${esc(before)}</td><td>${esc(after)}</td></tr></tbody></table></section>`;
+}
+
+function faqHtml(faqs) {
+  const blocks = faqs.map((item) => `<h3>${esc(item.q)}</h3><p>${esc(item.a)}</p>`).join("");
+  return `<section class="faq"><h2>Common questions</h2>${blocks}</section>`;
+}
+
+function relatedHtml(ids) {
+  const items = ids.map((id) => toolById(id)).filter(Boolean);
+  return `<section class="related"><h2>Related calculators</h2><ul>${items.map((item) => `<li><a href="${item.path}">${esc(item.name)}</a> <span class="blurb">${esc(item.blurb)}</span></li>`).join("")}</ul></section>`;
+}
+
+function fieldHtml(field) {
+  const hint = field.hint ? `<span class="hint">${esc(field.hint)}</span>` : "";
+  if (field.kind === "check") {
+    return `<label class="check"><input id="${esc(field.id)}" data-field="${esc(field.id)}" data-kind="check" type="checkbox"${field.value ? " checked" : ""}><span>${esc(field.label)}</span></label>`;
+  }
+  if (field.kind === "select") {
+    const options = field.options.map((option) => {
+      const selected = String(option.value) === String(field.value) ? " selected" : "";
+      return `<option value="${esc(option.value)}"${selected}>${esc(option.label)}</option>`;
+    }).join("");
+    return `<label class="field" for="${esc(field.id)}"><span class="name">${esc(field.label)}</span><select id="${esc(field.id)}" data-field="${esc(field.id)}" data-kind="select" data-canonical="${esc(field.value)}">${options}</select>${hint}<span class="field-error"></span></label>`;
+  }
+  const optional = field.optional ? " data-optional=\"1\"" : "";
+  const zero = field.allowZero ? " data-allow-zero=\"1\"" : "";
+  const hasValue = field.value !== "" && field.value != null;
+  const canonical = hasValue ? ` data-canonical="${esc(field.value)}"` : "";
+  const display = field.display != null ? field.display : (hasValue ? formatCanonical(field.value, field.kind, "us") : "");
+  const mode = field.kind === "ft" || field.kind === "in" ? "text" : "decimal";
+  return `<label class="field" for="${esc(field.id)}"><span class="name">${esc(field.label)} ${unitTag(field.kind)}</span><input id="${esc(field.id)}" data-field="${esc(field.id)}" data-kind="${esc(field.kind)}"${optional}${zero}${canonical} value="${esc(display)}" inputmode="${mode}" autocomplete="off">${hint}<span class="field-error"></span></label>`;
+}
+
+function dimInput({ part, label, kind, value, active, id }) {
+  const hidden = active ? "" : " hidden";
+  const has = value != null && value !== "";
+  const canonical = has ? ` data-canonical="${esc(value)}"` : "";
+  const display = has ? formatCanonical(value, kind, "us") : "";
+  return `<label class="dim field" data-shape="${part === "length" || part === "width" ? "rect" : part === "diameter" ? "circle" : part === "base" || part === "height" ? "triangle" : "area"}"${hidden}><span class="name">${esc(label)} ${unitTag(kind)}</span><input id="${esc(id)}" data-part="${part}" data-kind="${kind}"${canonical} value="${esc(display)}" inputmode="text" autocomplete="off"><span class="field-error"></span></label>`;
+}
+
+function areaBlock(area, index, shapes) {
+  const options = shapes.map((shape) => `<option value="${shape}"${area.shape === shape ? " selected" : ""}>${SHAPE_LABELS[shape]}</option>`).join("");
+  const active = area.shape || "rect";
+  return `<fieldset class="area" data-shape="${esc(active)}">
+    <legend>Area ${index + 1}</legend>
+    <label class="field"><span class="name">Shape</span><select data-part="shape">${options}</select></label>
+    ${dimInput({ part: "length", label: "Length", kind: "ft", value: area.lengthFt, active: active === "rect", id: `area-${index}-length` })}
+    ${dimInput({ part: "width", label: "Width", kind: "ft", value: area.widthFt, active: active === "rect", id: `area-${index}-width` })}
+    ${dimInput({ part: "diameter", label: "Diameter", kind: "ft", value: area.diameterFt, active: active === "circle", id: `area-${index}-diameter` })}
+    ${dimInput({ part: "base", label: "Base", kind: "ft", value: area.baseFt, active: active === "triangle", id: `area-${index}-base` })}
+    ${dimInput({ part: "height", label: "Height", kind: "ft", value: area.heightFt, active: active === "triangle", id: `area-${index}-height` })}
+    ${dimInput({ part: "area", label: "Area", kind: "area", value: area.areaFt2, active: active === "area", id: `area-${index}-area` })}
+    <button type="button" class="remove secondary">Remove</button>
+  </fieldset>`;
+}
+
+function areaTemplate(shapes) {
+  const blank = { shape: "rect" };
+  return `<template id="area-template">${areaBlock(blank, 0, shapes).replaceAll("Area 1", "Area")}</template>`;
+}
+
+function boxBlock(box, index, spec) {
+  const lengthKind = spec.lengthKind;
+  const widthKind = spec.widthKind;
+  const lengthValue = lengthKind === "in" ? box.lengthIn : box.lengthFt;
+  const widthValue = widthKind === "in" ? box.widthIn : box.widthFt;
+  return `<fieldset class="repeat">
+    <legend>Box ${index + 1}</legend>
+    <label class="field"><span class="name">Length ${unitTag(lengthKind)}</span><input id="box-${index}-length" data-part="length" data-kind="${lengthKind}" data-canonical="${esc(lengthValue)}" value="${esc(formatCanonical(lengthValue, lengthKind, "us"))}" inputmode="text" autocomplete="off"><span class="field-error"></span></label>
+    <label class="field"><span class="name">Width ${unitTag(widthKind)}</span><input id="box-${index}-width" data-part="width" data-kind="${widthKind}" data-canonical="${esc(widthValue)}" value="${esc(formatCanonical(widthValue, widthKind, "us"))}" inputmode="text" autocomplete="off"><span class="field-error"></span></label>
+    <label class="field"><span class="name">Height ${unitTag(spec.heightKind)}</span><input id="box-${index}-height" data-part="height" data-kind="${spec.heightKind}" data-canonical="${esc(box.heightIn)}" value="${esc(formatCanonical(box.heightIn, spec.heightKind, "us"))}" inputmode="text" autocomplete="off"><span class="field-error"></span></label>
+    <button type="button" class="remove secondary">Remove</button>
+  </fieldset>`;
+}
+
+function rowBlock(row, index, mode) {
+  if (mode === "linear") {
+    const display = row.display || formatCanonical(row.lengthFt, "ft", "us");
+    return `<fieldset class="repeat"><legend>Row ${index + 1}</legend>
+      <label class="field"><span class="name">Pieces</span><input id="row-${index}-count" data-part="count" data-kind="number" data-canonical="${esc(row.count)}" value="${esc(row.count)}" inputmode="decimal" autocomplete="off"><span class="field-error"></span></label>
+      <label class="field"><span class="name">Length ${unitTag("ft")}</span><input id="row-${index}-length" data-part="length" data-kind="ft" data-canonical="${esc(row.lengthFt)}" value="${esc(display)}" inputmode="text" autocomplete="off"><span class="field-error"></span></label>
+      <button type="button" class="remove secondary">Remove</button>
+    </fieldset>`;
+  }
+  return `<fieldset class="repeat"><legend>Row ${index + 1}</legend>
+    <label class="field"><span class="name">Thickness ${unitTag("in")}</span><input id="row-${index}-thickness" data-part="thickness" data-kind="in" data-canonical="${esc(row.thicknessIn)}" value="${esc(formatCanonical(row.thicknessIn, "in", "us"))}" inputmode="decimal" autocomplete="off"><span class="field-error"></span></label>
+    <label class="field"><span class="name">Width ${unitTag("in")}</span><input id="row-${index}-width" data-part="width" data-kind="in" data-canonical="${esc(row.widthIn)}" value="${esc(formatCanonical(row.widthIn, "in", "us"))}" inputmode="decimal" autocomplete="off"><span class="field-error"></span></label>
+    <label class="field"><span class="name">Length ${unitTag("ft")}</span><input id="row-${index}-length" data-part="length" data-kind="ft" data-canonical="${esc(row.lengthFt)}" value="${esc(formatCanonical(row.lengthFt, "ft", "us"))}" inputmode="text" autocomplete="off"><span class="field-error"></span></label>
+    <label class="field"><span class="name">Pieces</span><input id="row-${index}-count" data-part="count" data-kind="number" data-canonical="${esc(row.count)}" value="${esc(row.count)}" inputmode="decimal" autocomplete="off"><span class="field-error"></span></label>
+    <button type="button" class="remove secondary">Remove</button>
+  </fieldset>`;
+}
+
+function blankBox(spec) {
+  return boxBlock({ lengthFt: "", widthFt: "", lengthIn: "", widthIn: "", heightIn: "" }, 0, spec)
+    .replaceAll('data-canonical=""', "")
+    .replaceAll('value=""', 'value=""');
+}
+
+function calculatorHtml(tool, result) {
+  const areas = tool.areas ? `<div id="areas">${tool.areas.initial.map((area, index) => areaBlock(area, index, tool.areas.shapes)).join("")}</div>
+    <p class="row-actions"><button type="button" id="add-area" class="secondary">Add area</button></p>
+    ${areaTemplate(tool.areas.shapes)}` : "";
+  const boxes = tool.boxes ? `<div id="boxes">${tool.boxes.initial.map((box, index) => boxBlock(box, index, tool.boxes)).join("")}</div>
+    <p class="row-actions"><button type="button" id="add-box" class="secondary">Add box</button></p>
+    <template id="box-template">${blankBox(tool.boxes)}</template>` : "";
+  const rows = tool.rows ? `<div id="rows" data-mode="${tool.rows.mode}">${tool.rows.initial.map((row, index) => rowBlock(row, index, tool.rows.mode)).join("")}</div>
+    <p class="row-actions"><button type="button" id="add-row" class="secondary">Add row</button></p>
+    <template id="row-template">${rowBlock(tool.rows.mode === "linear" ? { count: "", lengthFt: "" } : { thicknessIn: "", widthIn: "", lengthFt: "", count: "" }, 0, tool.rows.mode)}</template>` : "";
+  const stats = result.ok ? result.lines.map((line) => `<article class="${line.emphasis ? "stat emphasis" : "stat"}"><p class="stat-value">${esc(line.value)}</p><p class="stat-label">${esc(line.label)}</p></article>`).join("") : "";
+  return `<p class="purpose">${esc(tool.purpose)}</p>
+  <div class="layout">
+    <section class="tool" id="calculator" aria-label="${esc(tool.name)}">
+      <p class="stay">${esc(STAY_NOTE)}</p>
+      ${areas}
+      ${boxes}
+      ${rows}
+      ${tool.fields.map(fieldHtml).join("")}
+      <p class="limits">${esc(tool.limits)}</p>
+      <p class="row-actions"><button type="button" id="clear" class="secondary">Clear</button></p>
+      <div class="tool-corner">
+        <p class="save-note">${esc(SAVE_NOTE)}</p>
+        <button type="button" id="reset" class="secondary">Reset to defaults</button>
+      </div>
+    </section>
+    <section class="results" id="results" aria-live="polite">
+      <h2>Result</h2>
+      <div id="result-list">${stats}</div>
+      <p id="formula" class="formula">${esc(result.formula || "")}</p>
+      <p class="disclaimer">${esc(DISCLAIMER)}</p>
+      <div class="actions">
+        <button type="button" id="copy-result">Copy result</button>
+        <button type="button" id="copy-link" class="secondary">Copy link</button>
+        <button type="button" id="print-page" class="secondary">Print</button>
+        <button type="button" id="native-share" class="secondary">Share</button>
+        <a class="as-button secondary" id="share-pinterest" href="https://www.pinterest.com/pin/create/button/">Pinterest</a>
+        <a class="as-button secondary" id="share-facebook" href="https://www.facebook.com/sharer/sharer.php">Facebook</a>
+        <a class="as-button secondary" id="share-reddit" href="https://www.reddit.com/submit">Reddit</a>
+      </div>
+      <p id="action-note" class="hint"></p>
+    </section>
+  </div>
+  ${howHtml()}
+  ${exampleHtml(tool.before, tool.after)}
+  ${faqHtml(tool.faqs)}`;
+}
+
+function documentHtml({
+  title, description, canonical, body, toolId, ogImage, noindex, home,
+}) {
+  const robots = noindex ? `<meta name="robots" content="noindex">` : "";
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${esc(title)}</title>
+  <meta name="description" content="${esc(description)}">
+  <link rel="canonical" href="${esc(canonical)}">
+  ${robots}
+  <meta property="og:title" content="${esc(title)}">
+  <meta property="og:description" content="${esc(description)}">
+  <meta property="og:image" content="${esc(ogImage)}">
+  <meta property="og:url" content="${esc(canonical)}">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#8c3a2f">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body${toolId ? ` data-tool="${esc(toolId)}"` : ""}${home ? ' class="home"' : ""}>
+  <div class="wrap">
+    ${body}
+  </div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
+`;
+}
+
+function infoPage({ title, description, purpose, sections }) {
+  return `${headerHtml({ home: false, calculator: false })}
+    <main>
+      <h1>${esc(title)}</h1>
+      <p class="purpose">${esc(purpose)}</p>
+      <section class="plain-card"><p class="stay">${esc(STAY_NOTE)}</p>${sections}<p class="disclaimer">${esc(DISCLAIMER)}</p></section>
+      ${howHtml()}
+      ${exampleHtml(
+        "A 12 ft by 16 ft patio, 4 in by 8 in pavers, 10% extra.",
+        "951 pavers, plus base gravel and bedding sand. Open the paver calculator to see the full quantities.",
+      )}
+      ${faqHtml([
+        { q: "Do I need an account?", a: "No. The calculators run in your browser and do not ask you to sign in." },
+        { q: "Where do my numbers go?", a: "They stay on this device. Nothing you type is uploaded." },
+        { q: "Will the site show ads?", a: "It may later show third-party ads such as Google AdSense. Those companies may set cookies to measure and limit ads." },
+      ])}
+      ${relatedHtml(["paver", "mulch", "gravel", "paint"])}
+    </main>
+    ${footerHtml()}`;
+}
+
+const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'";
+
+export async function buildSite({ outDir = path.join(root, "dist"), siteUrl, noindex } = {}) {
+  const explicit = siteUrl || process.env.SITE_URL;
+  if (!explicit) console.warn("SITE_URL is not set. Using http://127.0.0.1:8787 for canonical, sitemap, and og:image URLs.");
+  const origin = normalizeSiteUrl(explicit);
+  const blockIndex = noindex ?? noindexRequested();
+  await mkdir(outDir, { recursive: true });
+  await mkdir(path.join(outDir, "og"), { recursive: true });
+
+  for (const [index, tool] of TOOLS.entries()) {
+    const result = exampleResult(tool);
+    if (!result.ok) throw new Error(`Example failed for ${tool.id}: ${JSON.stringify(result.errors)}`);
+    const home = tool.id === "paver";
+    const finder = home ? `<div class="finder"><label class="field" for="tool-search"><span class="name">Search calculators</span><input id="tool-search" data-tool-search type="search" placeholder="Search calculators"></label>${featuredHtml()}</div>` : "";
+    const catalog = home ? `<h2>All calculators</h2>${catalogHtml("rest")}` : "";
+    const body = `${headerHtml({ home, calculator: true })}
+      <main>
+        ${finder}
+        <h1>${esc(tool.name)}</h1>
+        ${calculatorHtml(tool, result)}
+        ${catalog}
+        ${relatedHtml(tool.related)}
+      </main>
+      ${footerHtml()}`;
+    const file = outputFile(tool.path);
+    await mkdir(path.dirname(path.join(outDir, file)), { recursive: true });
+    const html = documentHtml({
+      title: tool.title,
+      description: tool.description,
+      canonical: `${origin}${tool.path}`,
+      body,
+      toolId: tool.id,
+      ogImage: `${origin}/og/${tool.id}.png`,
+      noindex: blockIndex,
+      home,
+    });
+    await writeFile(path.join(outDir, file), html);
+    await writeFile(path.join(outDir, "og", `${tool.id}.png`), ogPng(tool.name, index));
+  }
+
+  const about = documentHtml({
+    title: "About",
+    description: "Home DIY Material Calculators estimates how much material to buy. The math runs in your browser.",
+    canonical: `${origin}/about`,
+    ogImage: `${origin}/og/about.png`,
+    noindex: blockIndex,
+    body: infoPage({
+      title: "About",
+      purpose: "This site estimates how much material to buy for yard and home projects.",
+      sections: `<p>Each calculator starts with a filled-in example. Change the measurements and the quantity updates on this device. Prices are whatever you type. The pages do not include store prices.</p><p>The estimates are quantities only: volume, area, pieces, bags, tons, rolls, and board feet.</p>`,
+    }),
+  });
+  const privacy = documentHtml({
+    title: "Privacy Policy",
+    description: "Numbers you type stay in your browser. This site may later show third-party ads such as Google AdSense and their cookies.",
+    canonical: `${origin}/privacy`,
+    ogImage: `${origin}/og/privacy.png`,
+    noindex: blockIndex,
+    body: infoPage({
+      title: "Privacy Policy",
+      purpose: "Your measurements stay on this device.",
+      sections: `<p>All math runs in the browser. Inputs are not sent to a server, and this site has no account, no form, and no analytics that read what you type.</p><p>The last measurements and the US or metric choice are saved in this browser so you do not have to re-enter them. You can clear that saved copy with Reset to defaults.</p><p>The site may later show third-party ads such as Google AdSense. Those providers may set cookies to serve ads, measure them, and limit how often you see the same ad. That advertising would be separate from the numbers you type into a calculator.</p><p>Questions: <a href="mailto:${EMAIL}">${EMAIL}</a>.</p>`,
+    }),
+  });
+  await writeFile(path.join(outDir, "about.html"), about);
+  await writeFile(path.join(outDir, "privacy.html"), privacy);
+  await writeFile(path.join(outDir, "og", "about.png"), ogPng("ABOUT", 33));
+  await writeFile(path.join(outDir, "og", "privacy.png"), ogPng("PRIVACY", 34));
+
+  const notFound = documentHtml({
+    title: "Page not found",
+    description: "That page is not on this site. Open a calculator from the home page.",
+    canonical: `${origin}/404.html`,
+    ogImage: `${origin}/og/about.png`,
+    noindex: true,
+    body: `${headerHtml({ home: false, calculator: false })}
+      <main>
+        <h1>Page not found</h1>
+        <p class="purpose">That address is not a calculator on this site.</p>
+        <p class="stay">${esc(STAY_NOTE)}</p>
+        <p class="disclaimer">${esc(DISCLAIMER)}</p>
+        ${relatedHtml(["paver", "mulch", "gravel", "paint"])}
+      </main>
+      ${footerHtml()}`,
+  });
+  await writeFile(path.join(outDir, "404.html"), notFound);
+
+  await cp(path.join(root, "src", "app.js"), path.join(outDir, "app.js"));
+  await cp(path.join(root, "src", "engines.js"), path.join(outDir, "engines.js"));
+  await cp(path.join(root, "src", "calculate.js"), path.join(outDir, "calculate.js"));
+  await cp(path.join(root, "src", "catalog.js"), path.join(outDir, "catalog.js"));
+  await cp(path.join(root, "src", "styles.css"), path.join(outDir, "styles.css"));
+  await writeFile(path.join(outDir, "favicon.svg"), faviconSvg);
+  await writeFile(path.join(outDir, "favicon-32.png"), iconPng(32));
+  await writeFile(path.join(outDir, "apple-touch-icon.png"), iconPng(180));
+  await writeFile(path.join(outDir, "icon-192.png"), iconPng(192));
+  await writeFile(path.join(outDir, "icon-512.png"), iconPng(512));
+  await writeFile(path.join(outDir, "manifest.webmanifest"), JSON.stringify({
+    name: SITE_NAME,
+    short_name: "DIY Calculators",
+    start_url: "/",
+    scope: "/",
+    display: "standalone",
+    background_color: "#f6f1e8",
+    theme_color: "#8c3a2f",
+    icons: [
+      { src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+    ],
+  }, null, 2));
+  const headerLines = [
+    "/*",
+    `  Content-Security-Policy: ${CSP}`,
+    "  X-Content-Type-Options: nosniff",
+    "  Referrer-Policy: strict-origin-when-cross-origin",
+    "  Permissions-Policy: camera=(), microphone=(), geolocation=()",
+  ];
+  if (blockIndex) headerLines.push("  X-Robots-Tag: noindex");
+  await writeFile(path.join(outDir, "_headers"), `${headerLines.join("\n")}\n`);
+  await writeFile(
+    path.join(outDir, "robots.txt"),
+    blockIndex
+      ? "User-agent: *\nDisallow: /\n"
+      : `User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`,
+  );
+  const urls = [
+    ...TOOLS.map((tool) => `${origin}${tool.path}`),
+    `${origin}/about`,
+    `${origin}/privacy`,
+  ];
+  await writeFile(path.join(outDir, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls.map((loc) => `  <url><loc>${loc}</loc></url>`).join("\n")}
+</urlset>
+`);
+  return { outDir, origin, noindex: blockIndex };
+}
+
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isMain) {
+  buildSite().catch((error) => {
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
+  });
+}
