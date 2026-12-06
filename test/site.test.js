@@ -113,6 +113,21 @@ test("every page exists, titles match, and the shared page pieces are present", 
   assert.match(home, /<th>Before<\/th><th>After<\/th>/);
   assert.match(home, /Common questions/);
   assert.equal(/beforeinstallprompt/.test(await readFile(path.join(outDir, "app.js"), "utf8")), false);
+  assert.match(home, /id="search-live"/);
+  assert.match(home, /No calculators match/);
+  assert.match(home, /id="result-bar"/);
+  assert.match(home, /id="print-summary"/);
+  assert.match(home, /id="area-cap"/);
+  assert.match(home, /id="native-share"[^>]*hidden/);
+  assert.match(home, /id="share-pinterest"[^>]*target="_blank"[^>]*rel="noopener"/);
+  const css = await readFile(path.join(outDir, "styles.css"), "utf8");
+  assert.match(css, /\[hidden\]\s*\{\s*display:\s*none\s*!important/);
+  for (const file of ["about.html", "privacy.html"]) {
+    const page = await readFile(path.join(outDir, file), "utf8");
+    assert.equal(page.includes("How to use it"), false, file);
+    assert.equal(page.includes("951 pavers"), false, file);
+    assert.equal(page.includes('id="calculator"'), false, file);
+  }
 
   const headers = await readFile(path.join(outDir, "_headers"), "utf8");
   assert.match(headers, /form-action 'none'/);

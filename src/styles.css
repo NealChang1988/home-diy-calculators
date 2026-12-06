@@ -15,6 +15,8 @@
 
 * { box-sizing: border-box; }
 
+[hidden] { display: none !important; }
+
 html { font-size: 16px; }
 
 body {
@@ -250,7 +252,44 @@ th, td {
 
 .group li, .related li { margin: 0.35rem 0; }
 
-#tools-panel { margin-bottom: 0.75rem; }
+#tools-panel { grid-column: 1 / -1; width: 100%; margin-bottom: 0.75rem; }
+
+#tools-panel li a, .related a, #search-results a, .result-bar a {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap);
+}
+
+.search-live, #search-live { margin-top: 0.35rem; }
+
+.copy-fallback {
+  width: 100%;
+  min-height: 6rem;
+  font: inherit;
+  margin-top: 0.35rem;
+}
+
+.print-only { display: none; }
+
+.result-bar {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  min-height: var(--tap);
+  padding: 0.4rem 1rem calc(0.4rem + env(safe-area-inset-bottom));
+  background: var(--primary);
+  color: #fff;
+}
+
+.result-bar p { margin: 0; font-weight: 700; }
+
+.result-bar a { color: #fff; text-decoration: underline; }
 
 .site-footer {
   display: grid;
@@ -267,16 +306,24 @@ th, td {
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
 }
 
+@media (max-width: 959px) {
+  .result-bar { display: flex; }
+  body.input-focus .result-bar { display: none; }
+  body:has(.result-bar:not([hidden])) { padding-bottom: 4.75rem; }
+}
+
 @media (min-width: 960px) {
   .layout { grid-template-columns: minmax(0, 1.15fr) minmax(260px, 0.85fr); align-items: start; }
   .results { position: sticky; top: 0.75rem; }
   .tool-corner { order: -1; }
+  .result-bar { display: none !important; }
 }
 
 @media print {
   header, .finder, .how, .example, .faq, .related, .catalog, .site-footer,
-  .actions, .no-print, #tools-panel, .tools-toggle, .tool { display: none !important; }
-  body { background: #fff; }
+  .actions, .no-print, #tools-panel, .tools-toggle, .tool, .result-bar { display: none !important; }
+  .print-only { display: block !important; white-space: pre-wrap; }
+  body { background: #fff; padding-bottom: 0; }
   .results { border: 0; background: #fff; position: static; }
   .stat-value { color: #000; }
 }

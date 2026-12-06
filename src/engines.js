@@ -97,7 +97,7 @@ export function parseNumber(input) {
       return { ok: true, value: sign * Number(raw.replace(",", ".")) };
     }
   }
-  if (/^\d+\.\d+$/.test(raw) || /^\d+$/.test(raw)) {
+  if (/^\d+\.\d+$/.test(raw) || /^\d+$/.test(raw) || /^\.\d+$/.test(raw)) {
     return { ok: true, value: sign * Number(raw) };
   }
   return { ok: false, reason: "invalid" };
@@ -255,8 +255,16 @@ export function battenLayout({ wallIn, battenIn, gapIn, heightFt, rails, wastePc
   const gap = count <= 1 ? 0 : (wallIn - count * battenIn) / (count - 1);
   const lengthFt = count * heightFt + rails * (wallIn / 12);
   const withWaste = lengthFt * (1 + wastePct / 100);
-  const boards = ceilCount(withWaste / boardFt);
-  return { count, gap, lengthFt, withWaste, boards };
+  const tall = heightFt > boardFt + 1e-9;
+  let boards;
+  if (tall) {
+    const perVertical = ceilCount(heightFt / boardFt);
+    const perRail = ceilCount((wallIn / 12) / boardFt);
+    boards = ceilCount((count * perVertical + rails * perRail) * (1 + wastePct / 100));
+  } else {
+    boards = ceilCount(withWaste / boardFt);
+  }
+  return { count, gap, lengthFt, withWaste, boards, tall };
 }
 
 export function wallpaperRolls({ perimeterFt, heightFt, rollWidthIn, rollLengthFt, repeatIn }) {
@@ -376,11 +384,23 @@ export function shortTonsFromMetric(metricTons) {
   return (metricTons * 1000) / (LB_PER_SHORT_TON * KG_PER_LB);
 }
 
+/** Drop binary noise so a typed 8 cm still displays as 8 after save and reload. */
+export function stripNoise(n) {
+  if (!Number.isFinite(n)) return n;
+  if (n === 0) return 0;
+  const tol = Math.max(Math.abs(n) * 1e-5, 1e-6);
+  for (let dp = 0; dp <= 6; dp += 1) {
+    const factor = 10 ** dp;
+    const rounded = Math.round(n * factor) / factor;
+    if (Math.abs(rounded - n) <= tol) return Object.is(rounded, -0) ? 0 : rounded;
+  }
+  const sig = Number(n.toPrecision(6));
+  return Object.is(sig, -0) ? 0 : sig;
+}
+
 function trimPlain(n) {
   if (!Number.isFinite(n)) return "";
-  const rounded = Math.round(n * 1e6) / 1e6;
-  if (Object.is(rounded, -0)) return "0";
-  return String(rounded);
+  return String(stripNoise(n));
 }
 
 /** Visible text for a canonical value in the active unit system. */
