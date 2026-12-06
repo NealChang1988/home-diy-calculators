@@ -89,7 +89,7 @@ function featuredHtml() {
     const item = toolById(id);
     return `<a href="${item.path}" data-tool-name="${esc(item.name)}" data-keywords="${esc(item.keywords)}" data-blurb="${esc(item.blurb)}">${esc(item.name)}</a>`;
   }).join("");
-  return `<div class="featured-scroll"><div class="featured">${links}</div></div>`;
+  return `<div class="featured-scroll"><div class="featured">${links}</div><span class="more-hint" aria-hidden="true">›</span></div>`;
 }
 
 function headerHtml({ home, calculator }) {
@@ -105,7 +105,7 @@ function headerHtml({ home, calculator }) {
       ${catalogHtml("all")}
     </div>`;
   return `<header class="site-header">
-    <a class="wordmark" href="/">${esc(SITE_NAME)}</a>
+    <a class="wordmark" href="/">Home DIY Calculators</a>
     ${units}
     ${menu}
   </header>`;
@@ -171,16 +171,21 @@ function dimInput({ part, label, kind, value, active, id }) {
 }
 
 function areaBlock(area, index, shapes) {
-  const options = shapes.map((shape) => `<option value="${shape}"${area.shape === shape ? " selected" : ""}>${SHAPE_LABELS[shape]}</option>`).join("");
   const active = area.shape || "rect";
+  const chips = shapes.map((shape) => `<button type="button" class="chip" data-shape-choice="${shape}" aria-pressed="${shape === active ? "true" : "false"}">${SHAPE_LABELS[shape]}</button>`).join("");
   return `<fieldset class="area" data-shape="${esc(active)}">
     <legend>Area ${index + 1}</legend>
-    <label class="field"><span class="name">Shape</span><select data-part="shape">${options}</select></label>
-    ${dimInput({ part: "length", label: "Length", kind: "ft", value: area.lengthFt, active: active === "rect", id: `area-${index}-length` })}
-    ${dimInput({ part: "width", label: "Width", kind: "ft", value: area.widthFt, active: active === "rect", id: `area-${index}-width` })}
+    <div class="shape-chips" role="radiogroup" aria-label="Shape">${chips}</div>
+    <input type="hidden" data-part="shape" value="${esc(active)}">
+    <div class="pair">
+      ${dimInput({ part: "length", label: "Length", kind: "ft", value: area.lengthFt, active: active === "rect", id: `area-${index}-length` })}
+      ${dimInput({ part: "width", label: "Width", kind: "ft", value: area.widthFt, active: active === "rect", id: `area-${index}-width` })}
+    </div>
     ${dimInput({ part: "diameter", label: "Diameter", kind: "ft", value: area.diameterFt, active: active === "circle", id: `area-${index}-diameter` })}
-    ${dimInput({ part: "base", label: "Base", kind: "ft", value: area.baseFt, active: active === "triangle", id: `area-${index}-base` })}
-    ${dimInput({ part: "height", label: "Height", kind: "ft", value: area.heightFt, active: active === "triangle", id: `area-${index}-height` })}
+    <div class="pair">
+      ${dimInput({ part: "base", label: "Base", kind: "ft", value: area.baseFt, active: active === "triangle", id: `area-${index}-base` })}
+      ${dimInput({ part: "height", label: "Height", kind: "ft", value: area.heightFt, active: active === "triangle", id: `area-${index}-height` })}
+    </div>
     ${dimInput({ part: "area", label: "Area", kind: "area", value: area.areaFt2, active: active === "area", id: `area-${index}-area` })}
     <button type="button" class="remove secondary">Remove</button>
   </fieldset>`;
@@ -198,8 +203,10 @@ function boxBlock(box, index, spec) {
   const widthValue = widthKind === "in" ? box.widthIn : box.widthFt;
   return `<fieldset class="repeat">
     <legend>Box ${index + 1}</legend>
-    <label class="field"><span class="name">Length ${unitTag(lengthKind)}</span><input id="box-${index}-length" data-part="length" data-kind="${lengthKind}" data-canonical="${esc(lengthValue)}" value="${esc(formatCanonical(lengthValue, lengthKind, "us"))}" inputmode="text" autocomplete="off"><span class="field-error"></span></label>
-    <label class="field"><span class="name">Width ${unitTag(widthKind)}</span><input id="box-${index}-width" data-part="width" data-kind="${widthKind}" data-canonical="${esc(widthValue)}" value="${esc(formatCanonical(widthValue, widthKind, "us"))}" inputmode="text" autocomplete="off"><span class="field-error"></span></label>
+    <div class="pair">
+      <label class="field"><span class="name">Length ${unitTag(lengthKind)}</span><input id="box-${index}-length" data-part="length" data-kind="${lengthKind}" data-canonical="${esc(lengthValue)}" value="${esc(formatCanonical(lengthValue, lengthKind, "us"))}" inputmode="text" autocomplete="off"><span class="field-error"></span></label>
+      <label class="field"><span class="name">Width ${unitTag(widthKind)}</span><input id="box-${index}-width" data-part="width" data-kind="${widthKind}" data-canonical="${esc(widthValue)}" value="${esc(formatCanonical(widthValue, widthKind, "us"))}" inputmode="text" autocomplete="off"><span class="field-error"></span></label>
+    </div>
     <label class="field"><span class="name">Height ${unitTag(spec.heightKind)}</span><input id="box-${index}-height" data-part="height" data-kind="${spec.heightKind}" data-canonical="${esc(box.heightIn)}" value="${esc(formatCanonical(box.heightIn, spec.heightKind, "us"))}" inputmode="text" autocomplete="off"><span class="field-error"></span></label>
     <button type="button" class="remove secondary">Remove</button>
   </fieldset>`;
@@ -209,7 +216,7 @@ function rowBlock(row, index, mode) {
   if (mode === "linear") {
     const display = row.display || formatCanonical(row.lengthFt, "ft", "us");
     return `<fieldset class="repeat"><legend>Row ${index + 1}</legend>
-      <label class="field"><span class="name">Pieces</span><input id="row-${index}-count" data-part="count" data-kind="number" data-canonical="${esc(row.count)}" value="${esc(row.count)}" inputmode="decimal" autocomplete="off"><span class="field-error"></span></label>
+      <label class="field"><span class="name">Pieces</span><input id="row-${index}-count" data-part="count" data-kind="integer" data-canonical="${esc(row.count)}" value="${esc(row.count)}" inputmode="numeric" autocomplete="off"><span class="field-error"></span></label>
       <label class="field"><span class="name">Length ${unitTag("ft")}</span><input id="row-${index}-length" data-part="length" data-kind="ft" data-canonical="${esc(row.lengthFt)}" value="${esc(display)}" inputmode="text" autocomplete="off"><span class="field-error"></span></label>
       <button type="button" class="remove secondary">Remove</button>
     </fieldset>`;
@@ -218,7 +225,7 @@ function rowBlock(row, index, mode) {
     <label class="field"><span class="name">Thickness ${unitTag("in")}</span><input id="row-${index}-thickness" data-part="thickness" data-kind="in" data-canonical="${esc(row.thicknessIn)}" value="${esc(formatCanonical(row.thicknessIn, "in", "us"))}" inputmode="decimal" autocomplete="off"><span class="field-error"></span></label>
     <label class="field"><span class="name">Width ${unitTag("in")}</span><input id="row-${index}-width" data-part="width" data-kind="in" data-canonical="${esc(row.widthIn)}" value="${esc(formatCanonical(row.widthIn, "in", "us"))}" inputmode="decimal" autocomplete="off"><span class="field-error"></span></label>
     <label class="field"><span class="name">Length ${unitTag("ft")}</span><input id="row-${index}-length" data-part="length" data-kind="ft" data-canonical="${esc(row.lengthFt)}" value="${esc(formatCanonical(row.lengthFt, "ft", "us"))}" inputmode="text" autocomplete="off"><span class="field-error"></span></label>
-    <label class="field"><span class="name">Pieces</span><input id="row-${index}-count" data-part="count" data-kind="number" data-canonical="${esc(row.count)}" value="${esc(row.count)}" inputmode="decimal" autocomplete="off"><span class="field-error"></span></label>
+    <label class="field"><span class="name">Pieces</span><input id="row-${index}-count" data-part="count" data-kind="integer" data-canonical="${esc(row.count)}" value="${esc(row.count)}" inputmode="numeric" autocomplete="off"><span class="field-error"></span></label>
     <button type="button" class="remove secondary">Remove</button>
   </fieldset>`;
 }
@@ -227,6 +234,76 @@ function blankBox(spec) {
   return boxBlock({ lengthFt: "", widthFt: "", lengthIn: "", widthIn: "", heightIn: "" }, 0, spec)
     .replaceAll('data-canonical=""', "")
     .replaceAll('value=""', 'value=""');
+}
+
+const DIAGRAM = `<figure class="diagram">
+    <svg role="img" aria-label="Diagram of length, width, and depth." viewBox="0 0 160 100" width="160" height="100">
+      <title>Length, width, and depth</title>
+      <polygon points="30,40 110,40 130,25 50,25" fill="#fffdf8" stroke="#8c3a2f" stroke-width="2"/>
+      <polygon points="30,40 30,75 110,75 110,40" fill="#f6f1e8" stroke="#8c3a2f" stroke-width="2"/>
+      <polygon points="110,40 130,25 130,60 110,75" fill="#e6d9c8" stroke="#8c3a2f" stroke-width="2"/>
+      <text x="70" y="92" text-anchor="middle" font-size="11" fill="#241c18">length × width × depth</text>
+    </svg>
+  </figure>`;
+
+const BATTEN_DIAGRAM = `<figure class="diagram">
+    <svg role="img" aria-label="Top view of vertical boards with a gap between them." viewBox="0 0 220 70" width="220" height="70">
+      <title>Boards and the gap between them</title>
+      <rect x="8" y="16" width="14" height="36" fill="#8c3a2f"/>
+      <rect x="40" y="16" width="14" height="36" fill="#8c3a2f"/>
+      <rect x="72" y="16" width="14" height="36" fill="#8c3a2f"/>
+      <rect x="104" y="16" width="14" height="36" fill="#8c3a2f"/>
+      <text x="31" y="14" text-anchor="middle" font-size="11" fill="#241c18">gap</text>
+    </svg>
+  </figure>`;
+
+function fieldGroups(fields) {
+  const price = [];
+  const material = [];
+  const basic = [];
+  for (const field of fields) {
+    if (field.kind === "money") price.push(field);
+    else if (field.kind === "density" || field.id === "bag" || field.id === "sandDensity" || field.id === "baseDensity") material.push(field);
+    else basic.push(field);
+  }
+  const pairs = new Set(["length", "width", "doors", "doorArea", "windows", "windowArea", "pieceL", "pieceW", "tileL", "tileW", "span", "run", "paverL", "paverW"]);
+  let html = `<div class="fields">`;
+  for (let i = 0; i < basic.length; i += 1) {
+    const field = basic[i];
+    const next = basic[i + 1];
+    if (next && pairs.has(field.id) && pairs.has(next.id)) {
+      html += `<div class="pair">${fieldHtml(field)}${fieldHtml(next)}</div>`;
+      i += 1;
+    } else html += fieldHtml(field);
+  }
+  html += `</div>`;
+  if (material.length) {
+    html += `<details class="fold"><summary>Material settings</summary>${material.map(fieldHtml).join("")}</details>`;
+  }
+  if (price.length) {
+    html += `<details class="fold"><summary>Cost estimate (optional)</summary>${price.map(fieldHtml).join("")}</details>`;
+  }
+  return html;
+}
+
+function statsHtml(lines) {
+  let html = "";
+  let group = "";
+  for (const line of lines) {
+    if (line.group && line.group !== group) {
+      if (group) html += `</div>`;
+      group = line.group;
+      html += `<div class="result-group"><h3>${esc(group)}</h3>`;
+    }
+    if (!line.group && group) {
+      html += `</div>`;
+      group = "";
+    }
+    const cls = line.hero ? "stat hero" : (line.emphasis ? "stat emphasis" : "stat");
+    html += `<article class="${cls}${line.tile ? " tile" : ""}"><p class="stat-value">${esc(line.value)}</p><p class="stat-label">${esc(line.label)}</p></article>`;
+  }
+  if (group) html += `</div>`;
+  return html;
 }
 
 function calculatorHtml(tool, result) {
@@ -242,43 +319,56 @@ function calculatorHtml(tool, result) {
     <p class="row-actions"><button type="button" id="add-row" class="secondary">Add row</button></p>
     <p id="row-cap" class="hint" hidden>You can add up to 20 rows.</p>
     <template id="row-template">${rowBlock(tool.rows.mode === "linear" ? { count: "", lengthFt: "" } : { thicknessIn: "", widthIn: "", lengthFt: "", count: "" }, 0, tool.rows.mode)}</template>` : "";
-  const stats = result.ok ? result.lines.map((line) => `<article class="${line.emphasis ? "stat emphasis" : "stat"}"><p class="stat-value">${esc(line.value)}</p><p class="stat-label">${esc(line.label)}</p></article>`).join("") : "";
-  return `<p class="purpose">${esc(tool.purpose)}</p>
+  const stats = result.ok ? statsHtml(result.lines) : "";
+  const diagram = tool.areas && tool.fields.some((field) => field.id === "thickness" || field.id === "baseIn") ? DIAGRAM : "";
+  const batten = tool.id === "batten" ? BATTEN_DIAGRAM : "";
+  const same = result.sameMaterial ? `<p class="hint same-material">These are the same material in different units. Order by one of them, not all.</p>` : "";
+  return `<div id="result-bar" class="result-bar" hidden>
+    <p id="result-bar-text"></p>
+    <a href="#results" id="result-details">See details</a>
+  </div>
+  <p class="purpose">${esc(tool.purpose)}</p>
   <div class="layout">
     <section class="tool" id="calculator" aria-label="${esc(tool.name)}">
       <p class="stay">${esc(STAY_NOTE)}</p>
       ${areas}
       ${boxes}
       ${rows}
-      ${tool.fields.map(fieldHtml).join("")}
+      ${fieldGroups(tool.fields)}
       <p class="limits">${esc(tool.limits)}</p>
-      <p class="row-actions"><button type="button" id="clear" class="secondary">Clear</button></p>
-      <div class="tool-corner">
-        <p class="save-note">${esc(SAVE_NOTE)}</p>
-        <button type="button" id="reset" class="secondary">Reset to defaults</button>
-      </div>
     </section>
     <section class="results" id="results" aria-live="polite">
-      <h2>Result</h2>
+      <div class="result-head">
+        <h2>Result</h2>
+        <p class="row-actions">
+          <button type="button" id="clear" class="secondary">Clear</button>
+          <button type="button" id="reset" class="secondary">Reset to defaults</button>
+        </p>
+      </div>
       <p id="print-summary" class="print-only"></p>
+      ${diagram}
       <div id="result-list">${stats}</div>
+      ${batten}
+      ${same}
       <p id="formula" class="formula">${esc(result.formula || "")}</p>
+      <p class="defaults">${esc(tool.defaultsNote)}</p>
       <p class="disclaimer">${esc(DISCLAIMER)}</p>
+      <p class="save-note">${esc(SAVE_NOTE)}</p>
       <div class="actions">
-        <button type="button" id="copy-result">Copy result</button>
-        <button type="button" id="copy-link" class="secondary">Copy link</button>
-        <button type="button" id="print-page" class="secondary">Print</button>
-        <button type="button" id="native-share" class="secondary" hidden>Share</button>
-        <a class="as-button secondary" id="share-pinterest" href="https://www.pinterest.com/pin/create/button/" target="_blank" rel="noopener">Pinterest</a>
-        <a class="as-button secondary" id="share-facebook" href="https://www.facebook.com/sharer/sharer.php" target="_blank" rel="noopener">Facebook</a>
-        <a class="as-button secondary" id="share-reddit" href="https://www.reddit.com/submit" target="_blank" rel="noopener">Reddit</a>
+        <div class="action-row">
+          <button type="button" id="copy-result">Copy result</button>
+          <button type="button" id="copy-link" class="secondary">Copy link</button>
+          <button type="button" id="print-page" class="secondary">Print</button>
+        </div>
+        <div class="action-row share-row">
+          <button type="button" id="native-share" class="secondary" hidden>Share</button>
+          <a class="as-button secondary" id="share-pinterest" href="https://www.pinterest.com/pin/create/button/" target="_blank" rel="noopener">Pinterest</a>
+          <a class="as-button secondary" id="share-facebook" href="https://www.facebook.com/sharer/sharer.php" target="_blank" rel="noopener">Facebook</a>
+          <a class="as-button secondary" id="share-reddit" href="https://www.reddit.com/submit" target="_blank" rel="noopener">Reddit</a>
+        </div>
       </div>
       <p id="action-note" class="hint"></p>
     </section>
-  </div>
-  <div id="result-bar" class="result-bar" hidden>
-    <p id="result-bar-text"></p>
-    <a href="#results" id="result-details">See details</a>
   </div>
   ${howHtml()}
   ${exampleHtml(tool.before, tool.after)}

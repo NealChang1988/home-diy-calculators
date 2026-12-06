@@ -20,10 +20,17 @@ export const MAX_AREAS = 20;
 
 export const LIMIT_LENGTH = "Enter a length greater than 0 and at most 10,000 ft (3,048 m). You can type 12 ft 6 in or 3.8 m.";
 export const LIMIT_THICKNESS = "Enter a depth greater than 0 and at most 36 in (91 cm).";
-export const LIMIT_WASTE = "Enter a waste percent from 0 to 50.";
+export const LIMIT_WASTE = "Enter Extra (%) from 0 to 50.";
 export const LIMIT_DENSITY = "Enter a density from 0.1 to 5 tons per cubic yard. Check the product or supplier. Their number can differ.";
 export const LIMIT_POSITIVE = "Enter a number greater than 0.";
 export const LIMIT_BAD = "Use a number such as 12, 1,000, 3,5, 12 ft 6 in, or 3.8 m.";
+export const LENGTH_HINT = `Type a length like 12, 12.5, or 12' 6".`;
+export const INTEGER_HINT = "Type a whole number like 8.";
+export const NUMBER_HINT = "Type a number like 10.";
+export const MONEY_HINT = "Type a price like $4.50.";
+export const RATE_HINT = "Type a rate like 5.";
+export const PERCENT_HINT = "Type an Extra (%) from 0 to 50.";
+export const PITCH_HINT = "Enter a pitch from 0 to 24.";
 
 /** Round half away from zero to 6 decimal places, then take the next whole number. */
 export function round6(n) {
@@ -80,6 +87,8 @@ export function parseNumber(input) {
   }
   let raw = String(input ?? "").trim();
   if (!raw) return { ok: false, reason: "empty" };
+  raw = raw.replace(/^\$/, "").replace(/%$/, "").trim();
+  if (/^[+-]?\d{1,3}(?: \d{3})+(?:\.\d+)?$/.test(raw)) raw = raw.replace(/ /g, "");
   raw = raw.replace(/\s+/g, "");
   let sign = 1;
   if (raw.startsWith("+")) raw = raw.slice(1);
@@ -142,6 +151,27 @@ export function parseLength(input, defaultUnit = "ft") {
     .replace(/foot\b/g, "ft")
     .replace(/\s+/g, " ")
     .trim();
+
+  const mixed = raw.match(/^([+-]?\d+)\s+(\d+)\s*\/\s*(\d+)\s*(mm|cm|m|yd|ft|in|'|")?$/);
+  if (mixed) {
+    const whole = parseNumber(mixed[1]);
+    const num = parseNumber(mixed[2]);
+    const den = parseNumber(mixed[3]);
+    if (!whole.ok || !num.ok || !den.ok || !den.value) return { ok: false, reason: "invalid" };
+    const value = whole.value + num.value / den.value;
+    const mark = mixed[4];
+    if (!mark) return { ok: true, feet: unitToFeet(value, defaultUnit) };
+    if (mark === "'") return { ok: true, feet: value };
+    if (mark === '"') return { ok: true, feet: value / 12 };
+    return { ok: true, feet: unitToFeet(value, mark) };
+  }
+  const bareFeetInches = raw.match(/^([+-]?\d+)\s+(\d+)$/);
+  if (bareFeetInches && bareFeetInches[2].length !== 3) {
+    const feet = parseNumber(bareFeetInches[1]);
+    const inches = parseNumber(bareFeetInches[2]);
+    if (!feet.ok || !inches.ok) return { ok: false, reason: "invalid" };
+    return { ok: true, feet: feet.value + inches.value / 12 };
+  }
 
   const feetInches = raw.match(/^([+-]?[\d.,]+)\s*(?:'|ft)\s*([+-]?[\d.,]+)\s*(?:"|in)?$/);
   if (feetInches) {
@@ -384,6 +414,22 @@ export function shortTonsFromMetric(metricTons) {
   return (metricTons * 1000) / (LB_PER_SHORT_TON * KG_PER_LB);
 }
 
+/** Full-precision value used for math and saved state. Display rounding is separate. */
+export function storeNumber(n) {
+  if (!Number.isFinite(n)) return n;
+  if (n === 0) return 0;
+  const stored = Number(n.toPrecision(12));
+  return Object.is(stored, -0) ? 0 : stored;
+}
+
+export function parsePitch(text) {
+  const raw = String(text ?? "").trim();
+  if (!raw) return { ok: false, reason: "empty" };
+  const slash = raw.match(/^(\d+(?:\.\d+)?)\s*\/\s*12$/);
+  if (slash) return { ok: true, value: Number(slash[1]) };
+  return parseNumber(raw);
+}
+
 /** Drop binary noise so a typed 8 cm still displays as 8 after save and reload. */
 export function stripNoise(n) {
   if (!Number.isFinite(n)) return n;
@@ -474,7 +520,14 @@ export function parseCanonical(text, kind, unit) {
     const fallback = unit === "metric" ? (kind === "in" ? "cm" : "m") : kind;
     const parsed = parseLength(raw, fallback);
     if (!parsed.ok) return parsed;
-    return { ok: true, value: kind === "in" ? parsed.feet * 12 : parsed.feet };
+    return { ok: true, value: storeNumber(kind === "in" ? parsed.feet * 12 : parsed.feet) };
+  }
+  if (kind === "pitch") return parsePitch(raw);
+  if (kind === "integer") {
+    const parsed = parseNumber(raw);
+    if (!parsed.ok) return { ok: false, reason: parsed.reason === "empty" ? "empty" : "integer" };
+    if (Math.abs(parsed.value - Math.round(parsed.value)) > 1e-9) return { ok: false, reason: "integer" };
+    return { ok: true, value: parsed.value };
   }
   const parsed = parseNumber(raw);
   if (!parsed.ok) return parsed;
