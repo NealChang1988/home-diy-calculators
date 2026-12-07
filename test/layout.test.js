@@ -6,6 +6,7 @@ import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { exampleResult, TOOLS } from "../src/catalog.js";
 import { buildSite } from "../scripts/build.js";
 
 const CHROME = [
@@ -462,6 +463,158 @@ test("home and three calculators have no horizontal overflow at 375 and 1280", {
     assert.equal(copied.during, "Copying…", JSON.stringify(copied));
     assert.match(copied.written, /951/, JSON.stringify(copied));
     assert.match(copied.written, /https?:\/\/127\.0\.0\.1:\d+\//, JSON.stringify(copied));
+    page.ws.close();
+  } finally {
+    try { chrome.kill("SIGKILL"); } catch { /* already exited */ }
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await new Promise((resolve) => server.close(resolve));
+    await rm(outDir, { recursive: true, force: true }).catch(() => {});
+    await rm(profile, { recursive: true, force: true }).catch(() => {});
+  }
+});
+
+test("every calculator default, share buttons, and shape chips", { timeout: 180000 }, async () => {
+  assert.ok(CHROME, "Chrome is required for the layout check");
+  const outDir = await mkdtemp(path.join(tmpdir(), "diy-layout-"));
+  const profile = await mkdtemp(path.join(tmpdir(), "diy-chrome-"));
+  await buildSite({ outDir, siteUrl: "http://127.0.0.1" });
+  const server = await serve(outDir);
+  const { port } = server.address();
+  const origin = `http://127.0.0.1:${port}`;
+  const debugPort = 9222 + Math.floor(Math.random() * 500);
+  const chrome = spawn(CHROME, [
+    "--headless=new",
+    "--no-sandbox",
+    "--disable-dev-shm-usage",
+    "--disable-gpu",
+    `--remote-debugging-port=${debugPort}`,
+    "--remote-allow-origins=*",
+    `--user-data-dir=${profile}`,
+    "about:blank",
+  ], { stdio: "ignore" });
+  try {
+    await waitJson(`http://127.0.0.1:${debugPort}/json/version`);
+    const page = await openPage(debugPort, 375, 812, true);
+    for (const width of [375, 1280]) {
+      await page.client.send("Emulation.setDeviceMetricsOverride", {
+        width,
+        height: width === 375 ? 812 : 800,
+        deviceScaleFactor: 1,
+        mobile: width < 900,
+      });
+      for (const tool of TOOLS) {
+        page.errors.length = 0;
+        await goto(page.client, `${origin}${tool.path}`, "document.querySelector('#result-list')");
+        const result = exampleResult(tool);
+        const seen = await evaluate(page.client, `(() => {
+          const list = document.getElementById("result-list");
+          return {
+            text: list.innerText,
+            errors: list.querySelectorAll(".error").length,
+            scrollWidth: document.documentElement.scrollWidth,
+            clientWidth: document.documentElement.clientWidth,
+          };
+        })()`);
+        assert.deepEqual(page.errors, [], `${tool.path} ${width}`);
+        assert.equal(seen.errors, 0, `${tool.path} ${width} ${seen.text}`);
+        assert.equal(seen.text.includes("Type a number"), false, `${tool.path} ${width} ${seen.text}`);
+        assert.ok(seen.scrollWidth <= seen.clientWidth + 1, `${tool.path} ${width}`);
+        assert.equal(result.ok, true, tool.id);
+        for (const line of result.lines) {
+          if (!line.value) continue;
+          assert.equal(seen.text.includes(line.value), true, `${tool.path} ${width} missing ${line.value}`);
+        }
+      }
+    }
+    await page.client.send("Emulation.setDeviceMetricsOverride", {
+      width: 375, height: 812, deviceScaleFactor: 1, mobile: true,
+    });
+    await goto(page.client, `${origin}/drywall-calculator/`, "document.getElementById('ceiling')");
+    const ceiling = await evaluate(page.client, `(() => {
+      const before = document.getElementById("result-list").innerText;
+      document.getElementById("ceiling").click();
+      const list = document.getElementById("result-list");
+      return { before, after: list.innerText, errors: list.querySelectorAll(".error").length };
+    })()`);
+    assert.match(ceiling.before, /584 sq ft/);
+    assert.match(ceiling.before, /642\.4 sq ft/);
+    assert.match(ceiling.before, /21/);
+    assert.match(ceiling.before, /14/);
+    assert.equal(ceiling.errors, 0);
+    assert.match(ceiling.after, /416 sq ft/);
+    assert.equal(ceiling.after.includes("Type a number"), false, ceiling.after);
+
+    const measure = `(() => {
+      const linesOf = (el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const tops = new Set([...range.getClientRects()].filter((rect) => rect.width > 0).map((rect) => Math.round(rect.top)));
+        return tops.size;
+      };
+      const buttons = [...document.querySelectorAll("#results .actions button, #results .actions a.as-button")]
+        .filter((el) => !el.hidden && getComputedStyle(el).display !== "none");
+      const groups = [];
+      for (const el of buttons) {
+        const top = Math.round(el.getBoundingClientRect().top);
+        const group = groups.find((item) => Math.abs(item.top - top) < 6);
+        if (group) group.count += 1;
+        else groups.push({ top, count: 1 });
+      }
+      const chips = [...document.querySelectorAll(".shape-chips .chip")];
+      return {
+        rows: groups.map((group) => group.count),
+        clipped: buttons.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent),
+        wrapped: buttons.filter((el) => linesOf(el) > 1).map((el) => el.textContent),
+        short: buttons.filter((el) => el.getBoundingClientRect().height < 44).map((el) => el.textContent),
+        chipLines: chips.map((el) => linesOf(el)),
+        chipHeights: chips.map((el) => Math.round(el.getBoundingClientRect().height)),
+        chipTops: chips.map((el) => Math.round(el.getBoundingClientRect().top)),
+        chipOverflow: document.querySelector(".shape-chips")
+          ? document.querySelector(".shape-chips").scrollWidth - document.querySelector(".shape-chips").clientWidth
+          : 0,
+        pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        paverOrder: document.body.dataset.tool === "paver"
+          ? [...document.querySelectorAll("#result-list > *")].slice(0, 3).map((el) => el.className + " " + el.innerText.replace(/\\s+/g, " ").trim().slice(0, 80))
+          : [],
+      };
+    })()`;
+    for (const width of [375, 390, 430, 1280]) {
+      await page.client.send("Emulation.setDeviceMetricsOverride", {
+        width, height: width >= 960 ? 800 : 812, deviceScaleFactor: 1, mobile: width < 900,
+      });
+      for (const route of ["/", "/mulch-calculator/", "/compost-calculator/"]) {
+        await goto(page.client, `${origin}${route}`, "document.querySelector('.shape-chips')");
+        const box = await evaluate(page.client, measure);
+        assert.ok(box.rows.length >= 1 && box.rows.length <= 2, `${route} ${width} rows ${JSON.stringify(box.rows)}`);
+        assert.ok(box.rows.every((count) => count >= 2), `${route} ${width} orphan ${JSON.stringify(box.rows)}`);
+        assert.deepEqual(box.clipped, [], `${route} ${width}`);
+        assert.deepEqual(box.wrapped, [], `${route} ${width}`);
+        assert.deepEqual(box.short, [], `${route} ${width}`);
+        assert.ok(box.chipLines.every((count) => count === 1), `${route} ${width} chips ${JSON.stringify(box)}`);
+        assert.ok(box.chipHeights.every((height) => height === box.chipHeights[0] && height >= 44), `${route} ${width} ${JSON.stringify(box.chipHeights)}`);
+        assert.ok(box.chipTops.every((top) => top === box.chipTops[0]), `${route} ${width}`);
+        assert.ok(box.chipOverflow <= 1, `${route} ${width}`);
+        assert.ok(box.pageOverflow <= 1, `${route} ${width}`);
+        if (route === "/") {
+          assert.match(box.paverOrder[0], /hero/);
+          assert.match(box.paverOrder[0], /951/);
+          assert.match(box.paverOrder[1], /formula/);
+          assert.match(box.paverOrder[1], /192 sq ft × 4\.5 pavers per sq ft = 864, plus 10% for cuts/);
+        }
+      }
+    }
+    await page.client.send("Emulation.setDeviceMetricsOverride", {
+      width: 1280, height: 800, deviceScaleFactor: 1, mobile: false,
+    });
+    await goto(page.client, `${origin}/`, "document.getElementById('unit-metric')");
+    const metricOrder = await evaluate(page.client, `(() => {
+      document.getElementById("unit-metric").click();
+      return [...document.querySelectorAll("#result-list > *")].slice(0, 3).map((el) => el.className + " " + el.innerText.replace(/\\s+/g, " ").trim().slice(0, 100));
+    })()`);
+    assert.match(metricOrder[0], /hero/);
+    assert.match(metricOrder[0], /951/);
+    assert.match(metricOrder[1], /formula/);
+    assert.match(metricOrder[1], /pavers per m²/);
     page.ws.close();
   } finally {
     try { chrome.kill("SIGKILL"); } catch { /* already exited */ }

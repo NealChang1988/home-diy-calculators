@@ -102,6 +102,9 @@ button, .as-button {
   color: #fff;
   text-decoration: none;
   cursor: pointer;
+  overflow-wrap: normal;
+  word-break: normal;
+  white-space: nowrap;
 }
 
 button.secondary, .as-button.secondary {
@@ -256,16 +259,23 @@ button:disabled { opacity: 0.7; cursor: progress; }
   background: #fff;
 }
 
-.shape-chips { display: flex; gap: 0.4rem; margin-bottom: 0.75rem; }
+.shape-chips { display: flex; flex-wrap: nowrap; gap: 0.35rem; margin-bottom: 0.75rem; }
 
 .shape-chips .chip {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  height: var(--tap);
   min-height: var(--tap);
+  padding: 0.2rem 0.3rem;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: #fff;
   font: inherit;
+  font-size: 0.8125rem;
+  line-height: 1.1;
   color: inherit;
+  overflow-wrap: normal;
+  white-space: nowrap;
 }
 
 .shape-chips .chip[aria-pressed="true"] { background: var(--primary); color: #fff; }
@@ -398,17 +408,25 @@ th, td {
   .how ol { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
+.action-row { flex-wrap: nowrap; }
+
+.action-row > * { flex: 1 0 auto; }
+
 @media (max-width: 959px) {
   .result-bar.is-shown { display: flex; }
-  .action-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .share-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .action-row { gap: 0.35rem; }
+  .action-row > * {
+    padding-left: 0.4rem;
+    padding-right: 0.4rem;
+    font-size: 0.8125rem;
+  }
   .wordmark { font-size: 0.95rem; }
 }
 
 @media (min-width: 960px) {
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
-  .actions { display: flex; flex-wrap: nowrap; align-items: center; }
-  .action-row { display: contents; }
+  .actions { display: grid; gap: 0.5rem; }
+  .action-row > * { padding-left: 0.55rem; padding-right: 0.55rem; }
   .wordmark { max-width: none; font-size: 1.05rem; }
 }
 

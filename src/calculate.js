@@ -47,7 +47,7 @@ function finish(lines, formula) {
     ok: true,
     errors: [],
     lines,
-    summary: lines.map((line) => `${line.label}: ${line.value}`).join("\n"),
+    summary: lines.filter((line) => line.label).map((line) => `${line.label}: ${line.value}`).join("\n"),
     formula,
   };
 }
@@ -247,9 +247,15 @@ function runPaver(input) {
   const counted = areaEngine({ areaFt2, wastePct: waste, coverageFt2: paverFt2 });
   const base = volumeEngine({ areaFt2, thicknessIn: baseIn, densityTons: baseDensity, bagFt3 });
   const sand = volumeEngine({ areaFt2, thicknessIn: sandIn, densityTons: sandDensity, bagFt3 });
+  const each = 1 / paverFt2;
+  const beforeExtra = areaFt2 * each;
+  const rate = unit === "metric" ? each / FT2_TO_M2 : each;
+  const rateUnit = unit === "metric" ? "m²" : "sq ft";
+  const lead = `${displayArea(areaFt2, unit)} × ${formatTrim(rate, 2)} pavers per ${rateUnit} = ${formatTrim(beforeExtra, 0)}, plus ${formatTrim(waste, 2)}% for cuts`;
   const lines = [
-    { label: "Area", value: displayArea(areaFt2, unit) },
     { label: "Pavers", value: formatInt(counted.count), hero: true },
+    { lead: true, text: lead },
+    { label: "Area", value: displayArea(areaFt2, unit) },
     { group: "Base gravel", label: "Base volume", value: displayCuFt(base.ft3, unit) },
     { group: "Base gravel", label: "Base yards", value: unit === "metric" ? `${displayYd(base.yd3)} (US order unit)` : displayYd(base.yd3) },
     { group: "Base gravel", label: "Base bags", value: formatInt(base.bags) },
