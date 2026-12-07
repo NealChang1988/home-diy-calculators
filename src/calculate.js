@@ -176,7 +176,7 @@ function bagLabel(size, unit) {
   const cu = `${formatTrim(size, 2)} cu ft`;
   if (unit !== "metric") return `Bags (${cu})`;
   const liters = Math.round(((size * M3_PER_YD3 * 1000) / 27) * 10) / 10;
-  return `Bags (${cu} / ${formatTrim(liters, 1)} L)`;
+  return `Bags (${formatTrim(liters, 1)} L, ${cu} US order unit)`;
 }
 
 function materialLines(unit, areaFt2, vol, options) {

@@ -570,7 +570,7 @@ test("every calculator default, share buttons, and shape chips", { timeout: 1800
             overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
           };
         })()`);
-        const stripped = metric.text.replace(/cu ft \/ [\d.]+ L/g, "");
+        const stripped = metric.text.split("\n").filter((line) => !line.includes("US order unit")).join("\n");
         assert.equal(/sq ft/i.test(stripped), false, `${tool.path} metric sq ft ${stripped}`);
         assert.equal(/gallons?/i.test(stripped), false, `${tool.path} metric gallons`);
         assert.equal(/\bft\b/i.test(stripped), false, `${tool.path} metric ft ${stripped}`);
