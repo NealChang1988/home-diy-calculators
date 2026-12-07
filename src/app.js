@@ -1289,6 +1289,12 @@ function initCalculator() {
       await copyText(pageUrl());
     }));
   }
+  const copyTool = document.getElementById("copy-tool");
+  if (copyTool) {
+    copyTool.addEventListener("click", () => withBusy(copyTool, "Copying…", async () => {
+      await copyText(`${location.origin}${location.pathname}`);
+    }));
+  }
   const printButton = document.getElementById("print-page");
   if (printButton) {
     printButton.addEventListener("click", () => withBusy(printButton, "Printing…", () => {

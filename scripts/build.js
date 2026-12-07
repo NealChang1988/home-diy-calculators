@@ -381,16 +381,17 @@ function calculatorHtml(tool, result) {
       <div class="actions">
         <div class="action-group">
           <h3 class="action-title">Take your results</h3>
-          <div class="action-row">
+          <div class="action-row take-row">
             <button type="button" id="copy-result">Copy result</button>
             <button type="button" id="copy-link" class="secondary">Copy link</button>
             <button type="button" id="print-page" class="secondary">Print</button>
+            <button type="button" id="native-share" class="secondary" hidden>Send result</button>
           </div>
         </div>
         <div class="action-group">
           <h3 class="action-title">Share this calculator</h3>
           <div class="action-row share-row">
-            <button type="button" id="native-share" class="secondary" hidden>Share</button>
+            <button type="button" id="copy-tool" class="secondary">Copy tool link</button>
             <a class="as-button secondary" id="share-pinterest" href="https://www.pinterest.com/pin/create/button/" target="_blank" rel="noopener">Pinterest</a>
             <a class="as-button secondary" id="share-facebook" href="https://www.facebook.com/sharer/sharer.php" target="_blank" rel="noopener">Facebook</a>
             <a class="as-button secondary" id="share-reddit" href="https://www.reddit.com/submit" target="_blank" rel="noopener">Reddit</a>

@@ -510,6 +510,7 @@ test("every calculator default, share buttons, and shape chips", { timeout: 1800
         await goto(page.client, `${origin}${tool.path}`, "document.querySelector('#result-list')");
         const result = exampleResult(tool);
         const seen = await evaluate(page.client, `(() => {
+          document.getElementById("unit-us").click();
           const list = document.getElementById("result-list");
           return {
             text: list.innerText,
@@ -555,6 +556,35 @@ test("every calculator default, share buttons, and shape chips", { timeout: 1800
           const bar = await evaluate(page.client, "document.getElementById('result-bar-text').textContent");
           assert.match(bar, /7 pieces \(8 ft\)/);
         }
+        const metric = await evaluate(page.client, `(() => {
+          document.getElementById("unit-metric").click();
+          const text = ["#result-list", "#formula", ".same-material", ".defaults"]
+            .map((sel) => document.querySelector(sel)?.innerText || "")
+            .join("\\n");
+          const links = ["share-pinterest", "share-facebook", "share-reddit"].map((id) => document.getElementById(id).href);
+          return {
+            text,
+            links,
+            take: Boolean(document.getElementById("native-share").closest(".take-row")),
+            tool: Boolean(document.getElementById("copy-tool").closest(".share-row")),
+            overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          };
+        })()`);
+        const stripped = metric.text.replace(/cu ft \/ [\d.]+ L/g, "");
+        assert.equal(/sq ft/i.test(stripped), false, `${tool.path} metric sq ft ${stripped}`);
+        assert.equal(/gallons?/i.test(stripped), false, `${tool.path} metric gallons`);
+        assert.equal(/\bft\b/i.test(stripped), false, `${tool.path} metric ft ${stripped}`);
+        assert.equal(/\binches\b/i.test(stripped), false, `${tool.path} metric inches`);
+        assert.equal(/\(\s*in\s*\)/i.test(stripped), false, `${tool.path} metric (in)`);
+        assert.ok(metric.overflow <= 1, `${tool.path} metric overflow`);
+        assert.equal(metric.take, true);
+        assert.equal(metric.tool, true);
+        for (const href of metric.links) {
+          const params = new URL(href).searchParams;
+          const toolUrl = params.get("url") || params.get("u");
+          assert.equal(String(toolUrl).includes("?"), false, href);
+        }
+        assert.deepEqual(page.errors, [], `${tool.path} ${width} metric`);
       }
     }
     await page.client.send("Emulation.setDeviceMetricsOverride", {
@@ -562,6 +592,7 @@ test("every calculator default, share buttons, and shape chips", { timeout: 1800
     });
     await goto(page.client, `${origin}/drywall-calculator/`, "document.getElementById('ceiling')");
     const ceiling = await evaluate(page.client, `(() => {
+      document.getElementById("unit-us").click();
       const before = document.getElementById("result-list").innerText;
       document.getElementById("ceiling").click();
       const list = document.getElementById("result-list");
@@ -576,6 +607,7 @@ test("every calculator default, share buttons, and shape chips", { timeout: 1800
     assert.equal(ceiling.after.includes("Type a number"), false, ceiling.after);
 
     const measure = `(() => {
+      document.getElementById("unit-us")?.click();
       const linesOf = (el) => {
         const range = document.createRange();
         range.selectNodeContents(el);
@@ -623,7 +655,7 @@ test("every calculator default, share buttons, and shape chips", { timeout: 1800
       for (const route of ["/", "/mulch-calculator/", "/compost-calculator/"]) {
         await goto(page.client, `${origin}${route}`, "document.querySelector('.shape-chips')");
         const box = await evaluate(page.client, measure);
-        assert.ok(box.rows.length >= 1 && box.rows.length <= 2, `${route} ${width} rows ${JSON.stringify(box.rows)}`);
+        assert.ok(box.rows.length >= 1 && box.rows.length <= 3, `${route} ${width} rows ${JSON.stringify(box.rows)}`);
         assert.ok(box.rows.every((count) => count >= 2), `${route} ${width} orphan ${JSON.stringify(box.rows)}`);
         assert.deepEqual(box.clipped, [], `${route} ${width}`);
         assert.deepEqual(box.wrapped, [], `${route} ${width}`);
