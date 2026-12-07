@@ -142,7 +142,9 @@ function relatedHtml(ids) {
 }
 
 function fieldHtml(field) {
-  const hint = field.hint ? `<span class="hint">${esc(field.hint)}</span>` : "";
+  const hint = field.hint
+    ? `<span class="hint"${field.hintMetric ? ` data-hint-us="${esc(field.hint)}" data-hint-metric="${esc(field.hintMetric)}"` : ""}>${esc(field.hint)}</span>`
+    : "";
   if (field.kind === "check") {
     return `<label class="check"><input id="${esc(field.id)}" data-field="${esc(field.id)}" data-kind="check" type="checkbox"${field.value ? " checked" : ""}><span>${esc(field.label)}</span></label>`;
   }
@@ -159,7 +161,10 @@ function fieldHtml(field) {
   const canonical = hasValue ? ` data-canonical="${esc(field.value)}"` : "";
   const display = field.display != null ? field.display : (hasValue ? formatCanonical(field.value, field.kind, "us") : "");
   const mode = field.kind === "ft" || field.kind === "in" ? "text" : "decimal";
-  return `<label class="field" for="${esc(field.id)}"><span class="name">${esc(field.label)} ${unitTag(field.kind)}</span><input id="${esc(field.id)}" data-field="${esc(field.id)}" data-kind="${esc(field.kind)}"${optional}${zero}${canonical} value="${esc(display)}" inputmode="${mode}" autocomplete="off">${hint}<span class="field-error"></span></label>`;
+  const stem = field.labelMetric
+    ? `<span class="stem" data-label-us="${esc(field.label)}" data-label-metric="${esc(field.labelMetric)}">${esc(field.label)}</span>`
+    : esc(field.label);
+  return `<label class="field" for="${esc(field.id)}"><span class="name">${stem} ${unitTag(field.kind)}</span><input id="${esc(field.id)}" data-field="${esc(field.id)}" data-kind="${esc(field.kind)}"${optional}${zero}${canonical} value="${esc(display)}" inputmode="${mode}" autocomplete="off">${hint}<span class="field-error"></span></label>`;
 }
 
 function dimInput({ part, label, kind, value, active, id }) {
@@ -246,14 +251,15 @@ const DIAGRAM = `<figure class="diagram">
     </svg>
   </figure>`;
 
-const BATTEN_DIAGRAM = `<figure class="diagram">
-    <svg role="img" aria-label="Top view of vertical boards with a gap between them." viewBox="0 0 220 70" width="220" height="70">
+const BATTEN_DIAGRAM = `<figure class="diagram batten-diagram">
+    <svg role="img" aria-label="Top view of vertical boards with a gap between them." viewBox="0 0 640 180" width="640">
       <title>Boards and the gap between them</title>
-      <rect x="8" y="16" width="14" height="36" fill="#8c3a2f"/>
-      <rect x="40" y="16" width="14" height="36" fill="#8c3a2f"/>
-      <rect x="72" y="16" width="14" height="36" fill="#8c3a2f"/>
-      <rect x="104" y="16" width="14" height="36" fill="#8c3a2f"/>
-      <text x="31" y="14" text-anchor="middle" font-size="11" fill="#241c18">gap</text>
+      <rect x="24" y="48" width="36" height="96" fill="#8c3a2f"/>
+      <rect x="150" y="48" width="36" height="96" fill="#8c3a2f"/>
+      <rect x="276" y="48" width="36" height="96" fill="#8c3a2f"/>
+      <rect x="402" y="48" width="36" height="96" fill="#8c3a2f"/>
+      <line x1="64" y1="36" x2="146" y2="36" stroke="#241c18" stroke-width="4"/>
+      <text x="105" y="28" text-anchor="middle" font-size="48" fill="#241c18">gap</text>
     </svg>
   </figure>`;
 
@@ -284,6 +290,19 @@ function fieldGroups(fields) {
     html += `<details class="fold"><summary>Cost estimate (optional)</summary>${price.map(fieldHtml).join("")}</details>`;
   }
   return html;
+}
+
+function paverSections(tool) {
+  const byId = Object.fromEntries(tool.fields.map((field) => [field.id, field]));
+  const row = (ids) => ids.filter((id) => byId[id]).map((id) => fieldHtml(byId[id])).join("");
+  const material = ["bag", "baseDensity", "sandDensity"].map((id) => byId[id]).filter(Boolean);
+  const price = tool.fields.filter((field) => field.kind === "money");
+  return `<h3 class="step">2 Paver size</h3>
+    <div class="fields">${row(["paverL", "paverW", "waste"])}</div>
+    <h3 class="step">3 Base and sand</h3>
+    <div class="fields">${row(["baseIn", "sandIn"])}</div>
+    ${material.length ? `<details class="fold"><summary>Material settings</summary><p class="hint">Base gravel starts at 1.4 tons per cubic yard and bedding sand at 1.35. These are typical values. Check the product or supplier.</p>${material.map(fieldHtml).join("")}</details>` : ""}
+    ${price.length ? `<details class="fold"><summary>Cost estimate (optional)</summary>${price.map(fieldHtml).join("")}</details>` : ""}`;
 }
 
 function statsHtml(lines) {
@@ -335,11 +354,12 @@ function calculatorHtml(tool, result) {
   <div class="layout">
     <section class="tool" id="calculator" aria-label="${esc(tool.name)}">
       <p class="stay">${esc(STAY_NOTE)}</p>
+      ${tool.id === "paver" ? `<h3 class="step">1 Shape</h3>` : ""}
       ${areas}
       ${boxes}
       ${rows}
-      ${fieldGroups(tool.fields)}
-      <p class="limits">${esc(tool.limits)}</p>
+      ${tool.id === "paver" ? paverSections(tool) : fieldGroups(tool.fields)}
+      ${tool.limits ? `<p class="limits">${esc(tool.limits)}</p>` : ""}
     </section>
     <section class="results" id="results" aria-live="polite">
       <div class="result-head">
@@ -355,20 +375,26 @@ function calculatorHtml(tool, result) {
       ${batten}
       ${same}
       <p id="formula" class="formula">${esc(result.formula || "")}</p>
-      <p class="defaults">${esc(tool.defaultsNote)}</p>
+      ${tool.defaultsNote ? `<p class="defaults">${esc(tool.defaultsNote)}</p>` : ""}
       <p class="disclaimer">${esc(DISCLAIMER)}</p>
       <p class="save-note">${esc(SAVE_NOTE)}</p>
       <div class="actions">
-        <div class="action-row">
-          <button type="button" id="copy-result">Copy result</button>
-          <button type="button" id="copy-link" class="secondary">Copy link</button>
-          <button type="button" id="print-page" class="secondary">Print</button>
+        <div class="action-group">
+          <h3 class="action-title">Take your results</h3>
+          <div class="action-row">
+            <button type="button" id="copy-result">Copy result</button>
+            <button type="button" id="copy-link" class="secondary">Copy link</button>
+            <button type="button" id="print-page" class="secondary">Print</button>
+          </div>
         </div>
-        <div class="action-row share-row">
-          <button type="button" id="native-share" class="secondary" hidden>Share</button>
-          <a class="as-button secondary" id="share-pinterest" href="https://www.pinterest.com/pin/create/button/" target="_blank" rel="noopener">Pinterest</a>
-          <a class="as-button secondary" id="share-facebook" href="https://www.facebook.com/sharer/sharer.php" target="_blank" rel="noopener">Facebook</a>
-          <a class="as-button secondary" id="share-reddit" href="https://www.reddit.com/submit" target="_blank" rel="noopener">Reddit</a>
+        <div class="action-group">
+          <h3 class="action-title">Share this calculator</h3>
+          <div class="action-row share-row">
+            <button type="button" id="native-share" class="secondary" hidden>Share</button>
+            <a class="as-button secondary" id="share-pinterest" href="https://www.pinterest.com/pin/create/button/" target="_blank" rel="noopener">Pinterest</a>
+            <a class="as-button secondary" id="share-facebook" href="https://www.facebook.com/sharer/sharer.php" target="_blank" rel="noopener">Facebook</a>
+            <a class="as-button secondary" id="share-reddit" href="https://www.reddit.com/submit" target="_blank" rel="noopener">Reddit</a>
+          </div>
         </div>
       </div>
       <p id="action-note" class="hint"></p>
@@ -440,7 +466,7 @@ export async function buildSite({ outDir = path.join(root, "dist"), siteUrl, noi
     const result = exampleResult(tool);
     if (!result.ok) throw new Error(`Example failed for ${tool.id}: ${JSON.stringify(result.errors)}`);
     const home = tool.id === "paver";
-    const finder = home ? `<div class="finder"><label class="field" for="tool-search"><span class="name">Search calculators</span><input id="tool-search" data-tool-search type="search" placeholder="Search calculators"></label><div id="search-live" hidden><ul id="search-results"></ul><p id="search-count" aria-live="polite"></p><p id="search-empty" hidden>No calculators match…</p></div>${featuredHtml()}</div>` : "";
+    const finder = home ? `<div class="finder"><label class="field" for="tool-search"><span class="name">Search calculators</span><input id="tool-search" data-tool-search type="search" placeholder="Search calculators"></label><div id="search-live" hidden><ul id="search-results"></ul><p id="search-count" aria-live="polite"></p><p id="search-empty" hidden>No calculators match.</p></div>${featuredHtml()}</div>` : "";
     const catalog = home ? `<h2>All calculators</h2>${catalogHtml("rest")}` : "";
     const body = `${headerHtml({ home, calculator: true })}
       <main>
@@ -464,7 +490,7 @@ export async function buildSite({ outDir = path.join(root, "dist"), siteUrl, noi
       home,
     });
     await writeFile(path.join(outDir, file), html);
-    await writeFile(path.join(outDir, "og", `${tool.id}.png`), ogPng(tool.name, index));
+    await writeFile(path.join(outDir, "og", `${tool.id}.png`), ogPng(tool.name, tool.blurb, index));
   }
 
   const about = documentHtml({
@@ -493,8 +519,8 @@ export async function buildSite({ outDir = path.join(root, "dist"), siteUrl, noi
   });
   await writeFile(path.join(outDir, "about.html"), about);
   await writeFile(path.join(outDir, "privacy.html"), privacy);
-  await writeFile(path.join(outDir, "og", "about.png"), ogPng("ABOUT", 33));
-  await writeFile(path.join(outDir, "og", "privacy.png"), ogPng("PRIVACY", 34));
+  await writeFile(path.join(outDir, "og", "about.png"), ogPng("About", "How these calculators work", 33));
+  await writeFile(path.join(outDir, "og", "privacy.png"), ogPng("Privacy", "What stays in this browser", 34));
 
   const notFound = documentHtml({
     title: "Page not found",

@@ -134,17 +134,43 @@ function wrap(phrase, maxChars) {
   return lines.slice(0, 3);
 }
 
-export function ogPng(name, index) {
-  const lines = wrap(String(name).toUpperCase().replace(/[^A-Z0-9 ]/g, ""), 18);
+function cleanLabel(phrase) {
+  return String(phrase || "")
+    .toUpperCase()
+    .replace(/&/g, " AND ")
+    .replace(/[0-9]/g, "")
+    .replace(/[^A-Z ]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function sketch(set, index) {
+  const kind = index % 4;
+  if (kind === 0) {
+    for (let i = 0; i < 4; i += 1) rect(set, 120, 150 + i * 48, 150, 28, i % 2 ? CLAY : INK);
+  } else if (kind === 1) {
+    rect(set, 120, 170, 160, 110, CLAY);
+    rect(set, 140, 190, 120, 70, CARD);
+  } else if (kind === 2) {
+    rect(set, 130, 160, 28, 140, CLAY);
+    rect(set, 190, 160, 28, 140, CLAY);
+    rect(set, 250, 160, 28, 140, CLAY);
+  } else {
+    rect(set, 120, 180, 170, 90, INK);
+    rect(set, 140, 200, 130, 50, CARD);
+  }
+}
+
+export function ogPng(name, subtitle = "", index = 0) {
+  const lines = wrap(cleanLabel(name), 16);
+  const about = wrap(cleanLabel(subtitle), 28);
   return encodePng(1200, 630, PAPER, (set) => {
     rect(set, 48, 48, 1104, 534, CARD);
     rect(set, 48, 48, 28, 534, CLAY);
-    rect(set, 110, 90, 70, 36, CLAY);
-    rect(set, 150, 140, 70, 36, INK);
-    rect(set, 110, 190, 70, 36, CLAY);
-    for (let i = 0; i < (index % 8) + 1; i += 1) rect(set, 110 + i * 18, 250, 12, 12, CLAY);
-    text(set, "HOME DIY", 280, 120, 8, CLAY);
-    lines.forEach((line, i) => text(set, line, 280, 230 + i * 90, 7, INK));
+    sketch(set, index);
+    text(set, "HOME DIY", 360, 90, 5, CLAY);
+    lines.forEach((line, i) => text(set, line, 360, 160 + i * 70, 6, INK));
+    about.forEach((line, i) => text(set, line, 360, 400 + i * 42, 4, CLAY));
   });
 }
 

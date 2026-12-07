@@ -34,8 +34,8 @@ const waste = (value, hint = "From 0 to 50%. Use 0 if you do not want extra mate
   id: "waste", key: "wastePct", label: "Extra (%)", kind: "percent", value, suffix: "%", allowZero: true, hint,
 });
 
-const depth = (value, label = "Depth", hint = "") => ({
-  id: "thickness", key: "thicknessIn", label, kind: "in", value, ...(hint ? { hint } : {}),
+const depth = (value, label = "Depth", hint = "", hintMetric = "") => ({
+  id: "thickness", key: "thicknessIn", label, kind: "in", value, ...(hint ? { hint } : {}), ...(hintMetric ? { hintMetric } : {}),
 });
 
 const density = (value, hint = `Starting value ${value} tons per cubic yard. ${SUPPLIER}`) => ({
@@ -54,7 +54,7 @@ function volumeTool(partial) {
       initial: [{ shape: "rect", lengthFt: partial.length, widthFt: partial.width }],
     },
     fields: [
-      depth(partial.depth, partial.depthLabel || "Depth", partial.depthHint || ""),
+      depth(partial.depth, partial.depthLabel || "Depth", partial.depthHint || "", partial.depthHintMetric || ""),
       ...(partial.tons ? [density(partial.density)] : []),
       ...(partial.bags ? [bag(partial.bag)] : []),
       waste(partial.waste ?? 0),
@@ -83,7 +83,7 @@ export const TOOLS = [
       { id: "paverL", key: "paverLIn", label: "Paver length", kind: "in", value: 4 },
       { id: "paverW", key: "paverWIn", label: "Paver width", kind: "in", value: 8 },
       waste(10, "From 0 to 50%. A straight layout is often counted with 5% extra. A herringbone or curved layout is often counted with 15% extra."),
-      { id: "baseIn", key: "baseIn", label: "Base depth", kind: "in", value: 4, hint: "The example uses 4 in. Change it to the depth you plan to buy." },
+      { id: "baseIn", key: "baseIn", label: "Base depth", kind: "in", value: 4, hint: "The example uses 4 in. Change it to the depth you plan to lay." },
       { id: "sandIn", key: "sandIn", label: "Sand depth", kind: "in", value: 1 },
       bag(0.5),
       { id: "baseDensity", key: "baseDensity", label: "Base density", kind: "density", value: 1.4, hint: `Base gravel starts at 1.4 tons per cubic yard (about 1,661 kg/m³). ${SUPPLIER}` },
@@ -94,7 +94,8 @@ export const TOOLS = [
     related: ["paver-base", "paver-sand", "gravel", "pea-gravel"],
     faqs: [
       { q: "What does the 12 by 16 ft example buy?", a: "951 pavers, 2.370 cubic yards of base (128 bags, 3.32 tons), and 0.593 cubic yards of sand (32 bags, 0.80 tons)." },
-      { q: "Why does 12 ft 6 in not round the paver count up an extra paver?", a: "12 ft 6 in by 16 ft is 200 sq ft, which is 900 pavers before the extra 10%. That product is 990 pavers. The count is rounded to six decimals before it is rounded up, so it stays 990." },
+      { q: "Why is 12 ft 6 in still 990 pavers, not 991?", a: "900 × 1.10 = 990 pavers." },
+      { q: "Where do the starting densities come from?", a: "Base gravel starts at 1.4 tons per cubic yard and bedding sand at 1.35. These are typical values, not a named lab test. Check the product or supplier." },
       { q: "Can I add a round area or more than one area?", a: "Yes. Choose a rectangle, circle, or triangle, then press Add area. You can keep up to 20 areas. Remove one and the total updates." },
     ],
   },
@@ -110,7 +111,7 @@ export const TOOLS = [
     keywords: "how much mulch do i need yards of mulch mulch bag",
     before: "A 20 ft by 4 ft bed, 3 in deep, in 2 cu ft bags.",
     after: "20 cu ft, 0.741 cu yd, 10 bags at 2 cu ft, or 7 bags at 3 cu ft.",
-    length: 20, width: 4, depth: 3, depthLabel: "Depth", depthHint: "2–4 in is common.", bags: true, bag: 2, tons: false,
+    length: 20, width: 4, depth: 3, depthLabel: "Depth", depthHint: "2–4 in is common.", depthHintMetric: "5–10 cm is common.", bags: true, bag: 2, tons: false,
     related: ["soil", "compost", "sand", "sod"],
     faqs: [
       { q: "How much mulch do I need?", a: "For the 20 ft by 4 ft bed at 3 in, you need 20 cubic feet, which is 0.741 cubic yards." },
@@ -367,7 +368,7 @@ export const TOOLS = [
     faqs: [
       { q: "How many yards is 5 tons of gravel?", a: "At 1.4 tons per cubic yard, 5 tons is 3.571 cubic yards." },
       { q: "Can I start from yards instead?", a: "Yes. Edit Volume and the weight updates. Edit Weight and the volume updates." },
-      { q: "Which materials are built in?", a: "None are priced. Density starts at gravel, 1.4. Sand is often near 1.35 and soil near 1.1. Type the supplier's number." },
+      { q: "Which densities can I use?", a: "None are priced. Density starts at gravel, 1.4. Sand is often near 1.35 and soil near 1.1. Type the supplier's number." },
     ],
   },
   {
@@ -411,7 +412,7 @@ export const TOOLS = [
     fields: [
       { id: "area", key: "areaFt2", label: "Lawn area", kind: "area", value: 2500 },
       { id: "rate", key: "rateLb", label: "Bag rate", kind: "rate", value: 5, hint: "Read the pounds per 1,000 sq ft on the bag. This site does not suggest a seed or a rate. Type a rate like 5." },
-      { id: "bagLb", key: "bagLb", label: "Bag weight", kind: "number", value: "", optional: true, suffix: "lb", hint: "Optional. If you enter the bag weight, the result includes a bag count." },
+      { id: "bagLb", key: "bagLb", label: "Bag weight (lb)", kind: "number", value: "", optional: true, suffix: "lb", hint: "Optional. If you enter the bag weight, the result includes a bag count." },
     ],
     related: ["sod", "mulch", "soil", "compost"],
     faqs: [
@@ -617,7 +618,7 @@ export const TOOLS = [
       { id: "windows", key: "windows", label: "Windows", kind: "integer", value: 2, allowZero: true },
       { id: "windowArea", key: "windowFt2", label: "Area of one window", kind: "area", value: 15 },
       { id: "coats", key: "coats", label: "Coats", kind: "integer", value: 2 },
-      { id: "coverage", key: "coverageFt2", label: "Coverage per gallon", kind: "galCoverage", value: 350, hint: `Cans often list 250 to 400 sq ft. ${SUPPLIER}` },
+      { id: "coverage", key: "coverageFt2", label: "Coverage per gallon", labelMetric: "Coverage per liter", kind: "galCoverage", value: 350, hint: `Cans often list 250 to 400 sq ft. ${SUPPLIER}`, hintMetric: `Cans often list 6 to 10 m²/L. ${SUPPLIER}` },
     ],
     related: ["drywall", "wallpaper", "flooring", "tile"],
     faqs: [
@@ -649,7 +650,7 @@ export const TOOLS = [
     related: ["flooring", "carpet", "paint", "drywall"],
     faqs: [
       { q: "How many 12 by 24 in tiles cover 10 by 12 ft?", a: "The floor is 120 sq ft and each tile is 2 sq ft, so 60 tiles. With 10% extra, buy 66 tiles, which is 9 boxes of 8." },
-      { q: "Are grout joints removed from the count?", a: "No. Joints are left out, so the count is a direct area split." },
+      { q: "Are grout joints removed from the count?", a: "The count divides the floor area by the tile area." },
       { q: "What if the box holds a different number?", a: "Change Tiles per box to the number on the carton." },
     ],
   },
@@ -701,7 +702,7 @@ export const TOOLS = [
     related: ["paint", "insulation", "wallpaper", "tile"],
     faqs: [
       { q: "How many sheets does the example need?", a: "Walls are 416 sq ft and the ceiling is 168 sq ft, so 584 sq ft. With 10% extra, buy 21 sheets of 4×8 or 14 sheets of 4×12." },
-      { q: "Can I leave the ceiling out?", a: "Clear Include the ceiling. The count uses the walls only." },
+      { q: "Can I leave the ceiling out?", a: "Uncheck Include the ceiling. The count uses the walls only." },
       { q: "Does this place sheets around doors?", a: "No. It divides the area by the sheet area and rounds up." },
     ],
   },
@@ -802,7 +803,7 @@ export const TOOLS = [
     faqs: [
       { q: "What does the 46 ft wall need?", a: "After a 3 ft door, 43 ft remains. That is 11 panels. A 4×8 sheet yields 2 panels at 36 in high, so buy 6 sheets. The top trim and the base trim each need 6 pieces of 8 ft after 10% extra." },
       { q: "How is a panel cut?", a: "Each panel is 4 ft wide. The 8 ft sheet is cut across the panel height." },
-      { q: "Can the door be zero?", a: "Yes. Enter 0 when the wall has no door to skip." },
+      { q: "Can the door be zero?", a: "Enter 0 if the wall has no door." },
     ],
   },
   {
@@ -877,9 +878,15 @@ for (const tool of TOOLS) {
     if (ids.has("waste")) bits.push("Extra (%) can be from 0 to 50%");
     if (ids.has("pitch")) bits.push("Pitch can be from 0 to 24");
     if (ids.has("tons")) bits.push("Weight can be up to 100,000 tons");
-    tool.limits = bits.length ? `${bits.join(". ")}.` : "Use the numbers on this page.";
+    tool.limits = bits.length ? `${bits.join(". ")}.` : "";
   }
-  tool.defaultsNote = tool.defaultsNote || "Defaults: the filled-in numbers are typical values. Check the product or supplier.";
+  const ids = new Set((tool.fields || []).map((field) => field.id));
+  const kinds = new Set((tool.fields || []).map((field) => field.kind));
+  const productDefault = kinds.has("density") || kinds.has("coverage") || kinds.has("galCoverage") || kinds.has("rate")
+    || ids.has("bag") || ids.has("pallet") || ids.has("perBox") || ids.has("perPack") || ids.has("sheet") || ids.has("bundles");
+  if (productDefault) {
+    tool.defaultsNote = tool.defaultsNote || "Defaults: the filled-in numbers are typical values. Check the product or supplier.";
+  }
 }
 
 export function toolById(id) {
