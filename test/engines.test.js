@@ -151,7 +151,7 @@ test("mulch, gravel, and the metric gravel example", () => {
   assert.equal(lineValue(metric, "Volume"), "1.44 m³");
   assert.equal(lineValue(metric, "Yards"), "1.883 cu yd (US order unit)");
   assert.equal(lineValue(metric, "Weight"), "2.39 metric tons");
-  assert.equal(lineValue(metric, "Bags (0.5 cu ft / 14.2 L)"), "102");
+  assert.equal(lineValue(metric, "Bags (14.2 L, 0.5 cu ft US order unit)"), "102");
 
   const switched = evaluate("gravel", {
     unit: "metric",
@@ -161,7 +161,7 @@ test("mulch, gravel, and the metric gravel example", () => {
     density: 1.4,
     bagFt3: 0.5,
   });
-  assert.equal(lineValue(switched, "Bags (0.5 cu ft / 14.2 L)"), lineValue(gravel, "Bags (0.5 cu ft)"));
+  assert.equal(lineValue(switched, "Bags (14.2 L, 0.5 cu ft US order unit)"), lineValue(gravel, "Bags (0.5 cu ft)"));
   assert.equal(lineValue(switched, "Yards").replace(" (US order unit)", ""), lineValue(gravel, "Yards"));
   assert.match(lineValue(switched, "Yards"), /\(US order unit\)/);
   assert.match(lineValue(switched, "Weight"), /metric tons/);
@@ -660,7 +660,8 @@ test("copy text skips unlabeled lines and metric results name their units", () =
   assert.equal(rows[1], "Pavers: 951");
   assert.equal(rows[2], "Area: 192 sq ft");
   const mulch = evaluate("mulch", { ...exampleInput(TOOLS.find((tool) => tool.id === "mulch")), unit: "metric" });
-  assert.equal(lineValue(mulch, "Bags (2 cu ft / 56.6 L)"), "10");
+  assert.equal(lineValue(mulch, "Bags (56.6 L, 2 cu ft US order unit)"), "10");
+  assert.equal(lineValue(mulch, "Bags (85 L, 3 cu ft US order unit)"), "7");
   const yard = evaluate("cubic-yard", { ...exampleInput(TOOLS.find((tool) => tool.id === "cubic-yard")), unit: "metric" });
   assert.match(lineValue(yard, "Volume"), /m³/);
   const paint = evaluate("paint", { ...exampleInput(TOOLS.find((tool) => tool.id === "paint")), unit: "metric" });
@@ -671,7 +672,7 @@ test("copy text skips unlabeled lines and metric results name their units", () =
     const result = evaluate(tool.id, { ...exampleInput(tool), unit: "metric" });
     if (!result.ok) continue;
     const body = result.lines.map((line) => `${line.label} ${line.value}`).join("\n");
-    const bareFeet = body.replace(/cu ft \/ [\d.]+ L/g, "").replace(/\(US order unit\)/g, "");
+    const bareFeet = body.split("\n").filter((line) => !line.includes("US order unit")).join("\n");
     assert.equal(/cu ft/.test(bareFeet), false, `${tool.id} ${body}`);
     assert.equal(/\bGallons\b/.test(body), false, tool.id);
     assert.equal(/(^|\s)in(\s|$)/.test(body), false, `${tool.id} ${body}`);
@@ -680,7 +681,7 @@ test("copy text skips unlabeled lines and metric results name their units", () =
 
 test("metric result cards avoid imperial unit words, except labelled order units", () => {
   const forbidden = (text) => {
-    const stripped = text.replace(/cu ft \/ [\d.]+ L/g, "");
+    const stripped = text.split("\n").filter((line) => !line.includes("US order unit")).join("\n");
     const hits = [];
     if (/sq ft/i.test(stripped)) hits.push("sq ft");
     if (/gallons?/i.test(stripped)) hits.push("gallons");
