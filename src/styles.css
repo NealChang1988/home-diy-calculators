@@ -416,13 +416,14 @@ th, td {
 
 @media (max-width: 959px) {
   .result-bar.is-shown { display: flex; }
-  .action-row { gap: 0.35rem; }
   .action-row { gap: 0.25rem; }
   .action-row > * {
     padding-left: 0.3rem;
     padding-right: 0.3rem;
     font-size: 1rem;
   }
+  .share-row { display: grid; grid-template-columns: 1fr 1fr; }
+  .take-row:has(#native-share:not([hidden])) { display: grid; grid-template-columns: 1fr 1fr; }
 }
 
 @media (min-width: 960px) {

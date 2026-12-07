@@ -665,7 +665,8 @@ test("copy text skips unlabeled lines and metric results name their units", () =
   assert.match(lineValue(yard, "Volume"), /m³/);
   const paint = evaluate("paint", { ...exampleInput(TOOLS.find((tool) => tool.id === "paint")), unit: "metric" });
   assert.equal(paint.lines.some((line) => line.label === "Gallons"), false);
-  assert.equal(paint.lines.some((line) => line.label === "Liters"), true);
+  assert.equal(paint.lines.filter((line) => line.label === "To buy").length, 1);
+  assert.equal(paint.lines.filter((line) => /liter/i.test(`${line.label} ${line.value}`)).length, 1);
   for (const tool of TOOLS) {
     const result = evaluate(tool.id, { ...exampleInput(tool), unit: "metric" });
     if (!result.ok) continue;
@@ -674,5 +675,45 @@ test("copy text skips unlabeled lines and metric results name their units", () =
     assert.equal(/cu ft/.test(bareFeet), false, `${tool.id} ${body}`);
     assert.equal(/\bGallons\b/.test(body), false, tool.id);
     assert.equal(/(^|\s)in(\s|$)/.test(body), false, `${tool.id} ${body}`);
+  }
+});
+
+test("metric result cards avoid imperial unit words, except labelled order units", () => {
+  const forbidden = (text) => {
+    const stripped = text.replace(/cu ft \/ [\d.]+ L/g, "");
+    const hits = [];
+    if (/sq ft/i.test(stripped)) hits.push("sq ft");
+    if (/gallons?/i.test(stripped)) hits.push("gallons");
+    if (/\bft\b/i.test(stripped)) hits.push("ft");
+    if (/\binches\b/i.test(stripped)) hits.push("inches");
+    if (/\(\s*in\s*\)/i.test(stripped)) hits.push("(in)");
+    return hits;
+  };
+  for (const tool of TOOLS) {
+    const result = evaluate(tool.id, { ...exampleInput(tool), unit: "metric" });
+    assert.equal(result.ok, true, tool.id);
+    const card = [
+      ...result.lines.map((line) => line.lead ? line.text : `${line.label || ""} ${line.value || ""} ${line.note || ""} ${line.barText || ""}`),
+      result.formula,
+    ].join("\n");
+    assert.deepEqual(forbidden(card), [], `${tool.id}\n${card}`);
+    const us = evaluate(tool.id, exampleInput(tool));
+    if (tool.id === "baseboard" || tool.id === "wainscot") {
+      const metricPieces = result.lines.filter((line) => /pieces/.test(line.label)).map((line) => line.value);
+      const usPieces = us.lines.filter((line) => /pieces/.test(line.label)).map((line) => line.value);
+      assert.deepEqual(metricPieces, usPieces, tool.id);
+    }
+  }
+  const base = evaluate("baseboard", { ...exampleInput(TOOLS.find((tool) => tool.id === "baseboard")), unit: "metric" });
+  assert.equal(base.lines.some((line) => line.label === "2.4 m pieces"), true, base.lines.map((line) => line.label).join(", "));
+  const shareUrls = [
+    "https://www.pinterest.com/pin/create/button/?url=https%3A%2F%2Fcalc.example%2Fmulch-calculator%2F",
+    "https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fcalc.example%2F",
+    "https://www.reddit.com/submit?url=https%3A%2F%2Fcalc.example%2Fpaint-calculator%2F",
+  ];
+  for (const href of shareUrls) {
+    const params = new URL(href).searchParams;
+    const toolUrl = params.get("url") || params.get("u");
+    assert.equal(toolUrl.includes("?"), false, href);
   }
 });

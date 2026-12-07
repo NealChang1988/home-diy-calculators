@@ -232,7 +232,7 @@ function runVolume(input, options) {
   const priced = priceLines(errors, input, { bags: vol.bags, yd3: vol.yd3, tons: vol.tons });
   if (errors.length) return fail(errors);
   lines.push(...priced);
-  const done = finish(lines, options.formula);
+  const done = finish(lines, unit === "metric" && options.formulaMetric ? options.formulaMetric : options.formula);
   if (options.tons || options.bags) done.sameMaterial = true;
   return done;
 }
@@ -277,7 +277,9 @@ function runPaver(input) {
   const priced = priceLines(errors, input, { bags: base.bags + sand.bags, yd3: base.yd3 + sand.yd3 });
   if (errors.length) return fail(errors);
   lines.push(...priced);
-  const done = finish(lines, "Pavers = area ÷ one paver, plus your extra percent, rounded up. Base and sand = area × depth ÷ 12.");
+  const done = finish(lines, unit === "metric"
+    ? "Pavers = area ÷ one paver, plus your extra percent, rounded up. Base and sand = area × depth."
+    : "Pavers = area ÷ one paver, plus your extra percent, rounded up. Base and sand = area × depth ÷ 12.");
   done.sameMaterial = true;
   return done;
 }
@@ -304,7 +306,9 @@ function runCubic(input, { cap = true } = {}) {
     { label: "Yards", value: unit === "metric" ? `${displayYd(yd3)} (US order unit)` : displayYd(yd3), emphasis: true, bar: true },
     { label: "Cubic meters", value: `${formatFixed(yd3 * 0.764555, 3)} m³`, emphasis: true },
   ];
-  return finish(lines, "Cubic feet = length × width × height. Cubic yards = cubic feet ÷ 27. Cubic meters = cubic yards × 0.764555.");
+  return finish(lines, unit === "metric"
+    ? "Cubic metres = length × width × height. The yards line is a US order unit. Cubic metres = cubic yards × 0.764555."
+    : "Cubic feet = length × width × height. Cubic yards = cubic feet ÷ 27. Cubic meters = cubic yards × 0.764555.");
 }
 
 function runTons(input) {
@@ -332,7 +336,9 @@ function runTons(input) {
   } else {
     lines.push({ label: "Metric tons", value: `${formatFixed(metricTonsFromShort(shortTons), 2)} metric tons` });
   }
-  const done = finish(lines, "Cubic yards = short tons ÷ density (tons per cubic yard). The other direction multiplies those two numbers.");
+  const done = finish(lines, unit === "metric"
+    ? "Metric tons ÷ density gives cubic metres. The yards line is a US order unit. The other direction multiplies those two numbers."
+    : "Cubic yards = short tons ÷ density (tons per cubic yard). The other direction multiplies those two numbers.");
   done.raw = { shortTons, yd3 };
   return done;
 }
@@ -379,7 +385,9 @@ function runSeed(input) {
     },
   ];
   if (bag) lines.push({ label: "Bags", value: formatInt(ceilCount(pounds / bag)), emphasis: true });
-  return finish(lines, "Pounds = area ÷ 1,000 × the rate on the bag. This page does not choose a seed or a rate.");
+  return finish(lines, unit === "metric"
+    ? "Seed weight = area × the rate on the bag. This page does not choose a seed or a rate."
+    : "Pounds = area ÷ 1,000 × the rate on the bag. This page does not choose a seed or a rate.");
 }
 
 function runFence(input) {
@@ -463,7 +471,9 @@ function runRoof(input) {
     { label: "Squares", value: formatFixed(roof.squares, 2), emphasis: true },
     { label: "Bundles", value: formatInt(roof.bundles), emphasis: true },
   ];
-  return finish(lines, "Roof area = plan length × plan width × √(1 + (pitch ÷ 12)²). One square is 100 sq ft. Bundles = squares × bundles per square, rounded up.");
+  return finish(lines, unit === "metric"
+    ? "Roof area = plan length × plan width × √(1 + (pitch ÷ 12)²). One square is 9.29 m². Bundles = squares × bundles per square, rounded up."
+    : "Roof area = plan length × plan width × √(1 + (pitch ÷ 12)²). One square is 100 sq ft. Bundles = squares × bundles per square, rounded up.");
 }
 
 function runSiding(input) {
@@ -493,11 +503,14 @@ function runSiding(input) {
     { label: "Squares", value: formatTrim(withWaste / 100, 2), emphasis: true },
   ];
   if (coverage) lines.push({ label: "Boxes", value: formatInt(ceilCount(withWaste / coverage)), emphasis: true });
-  return finish(lines, "Wall area = perimeter × height − openings. Squares = that area, plus your extra percent, ÷ 100.");
+  return finish(lines, unit === "metric"
+    ? "Wall area = perimeter × height − openings. Squares = that area, plus your extra percent, ÷ 9.29 m²."
+    : "Wall area = perimeter × height − openings. Squares = that area, plus your extra percent, ÷ 100.");
 }
 
 function runBoardFoot(input) {
   const errors = [];
+  const unit = input.unit === "metric" ? "metric" : "us";
   const rows = Array.isArray(input.rows) ? input.rows : [];
   if (!rows.length) pushError(errors, "rows", "Enter a thickness, width, length, and piece count.");
   if (rows.length > MAX_AREAS) pushError(errors, "rows", "You can add up to 20 sizes. Remove one to add another.");
@@ -514,8 +527,10 @@ function runBoardFoot(input) {
   const price = optionalPrice(errors, "priceEach", input.priceEach);
   if (errors.length) return fail(errors);
   const lines = [{ label: "Board feet", value: formatTrim(total, 2), emphasis: true }];
-  if (price != null) lines.push({ label: "Cost", value: formatMoney(price * total), note: "Uses your price per board foot." });
-  return finish(lines, "Board feet = thickness (in) × width (in) × length (ft) × pieces ÷ 12.");
+  if (price != null) lines.push({ label: "Cost", value: formatMoney(price * total), note: unit === "metric" ? "Uses your price per board foot, converted from the metric sizes." : "Uses your price per board foot." });
+  return finish(lines, unit === "metric"
+    ? "Board feet = thickness (cm) × width (cm) × length (m) × pieces, converted with the standard board-foot rule."
+    : "Board feet = thickness (in) × width (in) × length (ft) × pieces ÷ 12.");
 }
 
 function runPlywood(input) {
@@ -555,8 +570,7 @@ function runLinear(input) {
     value: unit === "metric" ? `${formatTrim(total * FT_TO_M, 2)} m` : `${formatTrim(total, 2)} linear ft`,
     emphasis: true,
   }];
-  if (unit === "metric") lines.push({ label: "Linear feet", value: `${formatTrim(total, 2)} linear ft` });
-  if (price != null) lines.push({ label: "Cost", value: formatMoney(price * total), note: "Uses your price per linear foot." });
+  if (price != null) lines.push({ label: "Cost", value: formatMoney(price * total), note: unit === "metric" ? "Uses your price per metre." : "Uses your price per linear foot." });
   return finish(lines, "Total length = each piece count × that length, added together.");
 }
 
@@ -579,18 +593,19 @@ function runPaint(input) {
     return fail([{ field: "doors", message: "The openings are larger than the walls. Enter fewer openings or a larger room." }]);
   }
   const paint = paintGallons(net, coats, coverage);
-  const lines = [
-    { label: "Wall area", value: displayArea(net, unit) },
-    { label: unit === "metric" ? "Liters" : "Gallons", value: unit === "metric" ? `${formatFixed(paint.gallons * L_PER_GAL, 2)} liters` : `${formatFixed(paint.gallons, 3)} gallons` },
-    {
-      label: "To buy",
-      value: unit === "metric"
-        ? `${formatFixed(paint.gallons * L_PER_GAL, 2)} liters (buy ${formatInt(ceilCount(paint.gallons * L_PER_GAL))} liters)`
-        : paintLabel(paint),
-      emphasis: true,
-    },
-  ];
-  return finish(lines, "Wall area = the room perimeter × wall height, minus doors and windows. Gallons = wall area × coats ÷ the coverage on the can.");
+  const lines = unit === "metric"
+    ? [
+      { label: "Wall area", value: displayArea(net, unit) },
+      { label: "To buy", value: `${formatInt(ceilCount(paint.gallons * L_PER_GAL))} liters`, emphasis: true },
+    ]
+    : [
+      { label: "Wall area", value: displayArea(net, unit) },
+      { label: "Gallons", value: `${formatFixed(paint.gallons, 3)} gallons` },
+      { label: "To buy", value: paintLabel(paint), emphasis: true },
+    ];
+  return finish(lines, unit === "metric"
+    ? "Wall area = the room perimeter × wall height, minus doors and windows. Liters = wall area × coats ÷ the coverage on the can."
+    : "Wall area = the room perimeter × wall height, minus doors and windows. Gallons = wall area × coats ÷ the coverage on the can.");
 }
 
 function paintLabel(paint) {
@@ -743,16 +758,19 @@ function runWainscot(input) {
   if (!(perSheet > 0)) return fail([{ field: "panelH", message: "Enter a panel height that fits on a 4×8 sheet." }]);
   const sheets = ceilCount(panels / perSheet);
   const trim = lengthEngine({ lengthFt: open, wastePct: waste, pieceFt: stick });
+  const pieceLength = unit === "metric" ? ` (${formatTrim(stick * FT_TO_M, 1)} m)` : "";
   const lines = [
     { label: "Length after the door", value: displayFeet(open, unit) },
     { label: "Panels", value: formatInt(panels), emphasis: true },
     { label: "Sheets", value: formatInt(sheets), emphasis: true },
     { label: "Top trim", value: displayFeet(open, unit) },
-    { label: "Top pieces", value: formatInt(trim.count), emphasis: true },
+    { label: `Top pieces${pieceLength}`, value: formatInt(trim.count), emphasis: true },
     { label: "Base trim", value: displayFeet(open, unit) },
-    { label: "Base pieces", value: formatInt(trim.count) },
+    { label: `Base pieces${pieceLength}`, value: formatInt(trim.count) },
   ];
-  return finish(lines, "Panels = the length after the door ÷ 4 ft, rounded up. Each 4×8 sheet is cut across the panel height. Trim pieces = that length, plus your extra percent, ÷ the piece length, rounded up.");
+  return finish(lines, unit === "metric"
+    ? "Panels = the length after the door ÷ 1.219 m, rounded up. Each sheet is 1.219 m by 2.438 m and is cut across the panel height. Trim pieces = that length, plus your extra percent, ÷ the piece length, rounded up."
+    : "Panels = the length after the door ÷ 4 ft, rounded up. Each 4×8 sheet is cut across the panel height. Trim pieces = that length, plus your extra percent, ÷ the piece length, rounded up.");
 }
 
 function runBatten(input) {
@@ -812,27 +830,38 @@ function runBaseboard(input) {
   if (door > perimeter) return fail([{ field: "door", message: "The door is wider than the room. Enter a shorter door width." }]);
   const open = perimeter - door;
   const needed = open * (1 + waste / 100);
+  const pieceLine = (feet, emphasize) => {
+    const count = formatInt(ceilCount(needed / feet));
+    const lengthLabel = unit === "metric" ? `${formatTrim(feet * FT_TO_M, 1)} m` : `${formatTrim(feet, 0)} ft`;
+    return {
+      label: `${lengthLabel} pieces`,
+      value: count,
+      ...(emphasize ? { emphasis: true, bar: true, barText: `${count} pieces (${lengthLabel})` } : {}),
+    };
+  };
   const lines = [
     { label: "Length after the door", value: displayFeet(open, unit) },
     { label: "With extra", value: unit === "metric" ? `${formatTrim(needed * FT_TO_M, 2)} m` : `${formatTrim(needed, 2)} ft`, emphasis: true },
-    { label: "8 ft pieces", value: formatInt(ceilCount(needed / 8)), emphasis: true, bar: true, barText: `${formatInt(ceilCount(needed / 8))} pieces (8 ft)` },
-    { label: "12 ft pieces", value: formatInt(ceilCount(needed / 12)) },
-    { label: "16 ft pieces", value: formatInt(ceilCount(needed / 16)) },
+    pieceLine(8, true),
+    pieceLine(12, false),
+    pieceLine(16, false),
   ];
   return finish(lines, "Length after the door = the room perimeter − the door width. Pieces = that length, plus your extra percent, ÷ the piece length, rounded up.");
 }
 
+const VOLUME_METRIC = "Cubic metres = area × depth. A centimetre depth is divided by 100. Bags = that volume ÷ the bag size, rounded up. The yards line is a US order unit.";
+const VOLUME_METRIC_TONS = "Cubic metres = area × depth. A centimetre depth is divided by 100. Weight uses the density you enter. Bags = that volume ÷ the bag size, rounded up. The yards line is a US order unit.";
 const VOLUME = {
-  mulch: { tons: false, bags: true, compareBags: [2, 3], formula: "Cubic feet = area × depth in inches ÷ 12. Cubic yards = cubic feet ÷ 27. Bags = cubic feet ÷ bag size, rounded up." },
-  gravel: { tons: true, bags: true, formula: "Cubic feet = area × depth in inches ÷ 12. Tons = cubic yards × density. Bags = cubic feet ÷ bag size, rounded up." },
-  "paver-base": { tons: true, bags: true, formula: "Base gravel = area × depth in inches ÷ 12. Tons = cubic yards × density. Bags = cubic feet ÷ bag size, rounded up." },
-  "paver-sand": { tons: true, bags: true, formula: "Bedding sand = area × depth in inches ÷ 12. Tons = cubic yards × density. Bags = cubic feet ÷ bag size, rounded up." },
-  "pea-gravel": { tons: true, bags: true, formula: "Circle area = π × radius². Volume = area × depth in inches ÷ 12." },
-  driveway: { tons: true, bags: true, formula: "This is one layer: cubic feet = area × the depth you enter ÷ 12. Tons = cubic yards × density." },
-  rock: { tons: true, bags: true, formula: "Cubic feet = area × depth in inches ÷ 12. Tons = cubic yards × density." },
-  sand: { tons: true, bags: true, formula: "Cubic feet = area × depth in inches ÷ 12. Tons = cubic yards × density. Bags = cubic feet ÷ bag size, rounded up." },
-  soil: { tons: true, bags: true, compareBags: [1.5, 1, 2], formula: "A raised bed is length × width × height. Spread soil uses the same steps with the depth you enter." },
-  compost: { tons: false, bags: true, formula: "Cubic feet = area × depth in inches ÷ 12. Bags = cubic feet ÷ bag size, rounded up." },
+  mulch: { tons: false, bags: true, compareBags: [2, 3], formula: "Cubic feet = area × depth in inches ÷ 12. Cubic yards = cubic feet ÷ 27. Bags = cubic feet ÷ bag size, rounded up.", formulaMetric: VOLUME_METRIC },
+  gravel: { tons: true, bags: true, formula: "Cubic feet = area × depth in inches ÷ 12. Tons = cubic yards × density. Bags = cubic feet ÷ bag size, rounded up.", formulaMetric: VOLUME_METRIC_TONS },
+  "paver-base": { tons: true, bags: true, formula: "Base gravel = area × depth in inches ÷ 12. Tons = cubic yards × density. Bags = cubic feet ÷ bag size, rounded up.", formulaMetric: "Base gravel, as cubic metres, = area × depth. A centimetre depth is divided by 100. Weight uses the density you enter. The yards line is a US order unit." },
+  "paver-sand": { tons: true, bags: true, formula: "Bedding sand = area × depth in inches ÷ 12. Tons = cubic yards × density. Bags = cubic feet ÷ bag size, rounded up.", formulaMetric: "Bedding sand, as cubic metres, = area × depth. A centimetre depth is divided by 100. Weight uses the density you enter. The yards line is a US order unit." },
+  "pea-gravel": { tons: true, bags: true, formula: "Circle area = π × radius². Volume = area × depth in inches ÷ 12.", formulaMetric: "Circle area = π × radius². Cubic metres = area × depth. A centimetre depth is divided by 100." },
+  driveway: { tons: true, bags: true, formula: "This is one layer: cubic feet = area × the depth you enter ÷ 12. Tons = cubic yards × density.", formulaMetric: "This is one layer: cubic metres = area × depth. A centimetre depth is divided by 100. Weight uses the density you enter. The yards line is a US order unit." },
+  rock: { tons: true, bags: true, formula: "Cubic feet = area × depth in inches ÷ 12. Tons = cubic yards × density.", formulaMetric: VOLUME_METRIC_TONS },
+  sand: { tons: true, bags: true, formula: "Cubic feet = area × depth in inches ÷ 12. Tons = cubic yards × density. Bags = cubic feet ÷ bag size, rounded up.", formulaMetric: VOLUME_METRIC_TONS },
+  soil: { tons: true, bags: true, compareBags: [1.5, 1, 2], formula: "A raised bed is length × width × height. Spread soil uses the same steps with the depth you enter.", formulaMetric: "A raised bed is length × width × height. Spread soil uses the same steps with the depth you enter. Volume is shown as cubic metres." },
+  compost: { tons: false, bags: true, formula: "Cubic feet = area × depth in inches ÷ 12. Bags = cubic feet ÷ bag size, rounded up.", formulaMetric: VOLUME_METRIC },
 };
 
 export function evaluate(id, input = {}) {
