@@ -74,6 +74,10 @@ test("paver examples A and B", () => {
     sandDensity: 1.35,
   });
   assert.equal(example.ok, true);
+  assert.equal(example.lines[0].label, "Pavers");
+  assert.equal(example.lines[0].value, "951");
+  assert.equal(example.lines[1].text, "192 sq ft × 4.5 pavers per sq ft = 864, plus 10% for cuts");
+  assert.equal(example.lines[2].label, "Area");
   assert.equal(lineValue(example, "Area"), "192 sq ft");
   assert.equal(lineValue(example, "Pavers"), "951");
   assert.equal(lineValue(example, "Base volume"), "64 cu ft");
@@ -496,6 +500,10 @@ test("US and metric displays keep the same paver count", () => {
   assert.match(lineValue(metric, "Area"), /m²/);
   assert.match(lineValue(metric, "Base weight"), /metric tons/);
   assert.match(lineValue(us, "Base weight"), /tons/);
+  assert.equal(us.lines[0].label, "Pavers");
+  assert.equal(metric.lines[0].value, us.lines[0].value);
+  assert.match(metric.lines[1].text, /m² × .+ pavers per m² = .+ plus .+% for cuts/);
+  assert.equal(metric.lines[2].label, "Area");
   assert.equal(lineValue(us, "Base yards"), "2.370 cu yd");
   assert.equal(lineValue(metric, "Base yards"), "2.370 cu yd (US order unit)");
   assert.equal(lineValue(metric, "Base yards").replace(" (US order unit)", ""), lineValue(us, "Base yards"));

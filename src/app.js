@@ -153,6 +153,7 @@ function showValue(input) {
 }
 
 function markParse(input) {
+  if (!input || input.type === "checkbox" || input.dataset.kind === "check" || input.dataset.kind === "select") return;
   const optional = input.dataset.optional === "1";
   const allowZero = input.dataset.allowZero === "1";
   const text = input.value.trim();
@@ -329,6 +330,13 @@ function showResult(result) {
   let groupWrap = null;
   let groupName = "";
   for (const line of result.lines) {
+    if (line.lead) {
+      const formula = document.createElement("p");
+      formula.className = "formula";
+      formula.textContent = line.text;
+      list.append(formula);
+      continue;
+    }
     if (line.group !== groupName) {
       groupName = line.group || "";
       if (groupName) {
@@ -1083,6 +1091,7 @@ function initChrome() {
 
 function adoptVisibleValues() {
   document.querySelectorAll("input[data-kind]").forEach((input) => {
+    if (input.type === "checkbox" || input.dataset.kind === "check" || input.dataset.kind === "select") return;
     if (!input.value.trim()) return;
     const shown = input.dataset.canonical == null || input.dataset.canonical === ""
       ? ""

@@ -299,6 +299,10 @@ function statsHtml(lines) {
       html += `</div>`;
       group = "";
     }
+    if (line.lead) {
+      html += `<p class="formula">${esc(line.text)}</p>`;
+      continue;
+    }
     const cls = line.hero ? "stat hero" : (line.emphasis ? "stat emphasis" : "stat");
     html += `<article class="${cls}${line.tile ? " tile" : ""}"><p class="stat-value">${esc(line.value)}</p><p class="stat-label">${esc(line.label)}</p></article>`;
   }
