@@ -11,6 +11,7 @@ import {
   PERCENT_HINT,
   PITCH_HINT,
   RATE_HINT,
+  FT_TO_M,
   fieldText,
   formatCanonical,
   kgPerCubicMeter,
@@ -151,7 +152,25 @@ function refreshUnitTags() {
   });
 }
 
+function snapWainscotStock(input) {
+  if (!input || tool?.id !== "wainscot" || input.id !== "piece") return;
+  const canon = Number(input.dataset.canonical);
+  if (!Number.isFinite(canon)) return;
+  const metricFeet = 2.4 / FT_TO_M;
+  const untouched = !input.dataset.typed || (input.dataset.typedUnit === "us" && input.dataset.typed === "8");
+  if (unit === "metric" && untouched && Math.abs(canon - 8) < 1e-6) {
+    input.dataset.canonical = String(storeNumber(metricFeet));
+    input.dataset.typed = "2.4";
+    input.dataset.typedUnit = "metric";
+  } else if (unit === "us" && Math.abs(canon - metricFeet) < 1e-4) {
+    input.dataset.canonical = "8";
+    input.dataset.typed = "8";
+    input.dataset.typedUnit = "us";
+  }
+}
+
 function showValue(input) {
+  snapWainscotStock(input);
   if (!input || input.dataset.kind === "select" || input.dataset.kind === "check") return;
   if (input.dataset.canonical == null || input.dataset.canonical === "") {
     input.value = "";

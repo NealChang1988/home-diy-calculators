@@ -26,6 +26,7 @@ import {
   displayTons,
   displayYd,
   fenceCounts,
+  formatCanonical,
   formatFixed,
   formatInches,
   formatInt,
@@ -716,12 +717,13 @@ function runCarpet(input) {
   const area = length * width;
   const needed = area * (1 + waste / 100);
   const lines = [
-    { label: "Area", value: unit === "metric" ? displayArea(area, unit) : `${formatTrim(area, 2)} sq ft` },
-    { label: "Square yards", value: `${formatTrim(area / 9, 2)} sq yd` },
-    { label: "With extra", value: `${formatTrim(needed / 9, 2)} sq yd`, emphasis: true },
+    { label: "Area", value: unit === "metric" ? `${formatTrim(Number(formatCanonical(length, "ft", "metric")) * Number(formatCanonical(width, "ft", "metric")), 2)} m²` : `${formatTrim(area, 2)} sq ft` },
+    { label: "Square yards", value: unit === "metric" ? `${formatTrim(area / 9, 2)} sq yd (US order unit)` : `${formatTrim(area / 9, 2)} sq yd` },
+    { label: "With extra", value: unit === "metric" ? displayArea(needed, unit) : `${formatTrim(needed / 9, 2)} sq yd`, emphasis: true },
   ];
-  if (unit === "metric") lines[2] = { label: "With extra", value: displayArea(needed, unit), emphasis: true };
-  return finish(lines, "Square yards = length × width ÷ 9. The extra percent is added to that area. Seams are not laid out.");
+  return finish(lines, unit === "metric"
+    ? "Square metres = length × width. The extra percent is added to that area. Square yards = square metres ÷ 0.836127 (US order unit). Seams are not laid out."
+    : "Square yards = length × width ÷ 9. The extra percent is added to that area. Seams are not laid out.");
 }
 
 function runInsulation(input) {
@@ -757,8 +759,10 @@ function runWainscot(input) {
   const perSheet = Math.floor(96 / panelH);
   if (!(perSheet > 0)) return fail([{ field: "panelH", message: "Enter a panel height that fits on a 4×8 sheet." }]);
   const sheets = ceilCount(panels / perSheet);
-  const trim = lengthEngine({ lengthFt: open, wastePct: waste, pieceFt: stick });
-  const pieceLength = unit === "metric" ? ` (${formatTrim(stick * FT_TO_M, 1)} m)` : "";
+  const shownM = unit === "metric" ? Number(formatTrim(stick * FT_TO_M, 3)) : null;
+  const pieceFt = unit === "metric" ? shownM / FT_TO_M : stick;
+  const trim = lengthEngine({ lengthFt: open, wastePct: waste, pieceFt });
+  const pieceLength = unit === "metric" ? ` (${formatTrim(shownM, 3)} m)` : "";
   const lines = [
     { label: "Length after the door", value: displayFeet(open, unit) },
     { label: "Panels", value: formatInt(panels), emphasis: true },
@@ -830,21 +834,21 @@ function runBaseboard(input) {
   if (door > perimeter) return fail([{ field: "door", message: "The door is wider than the room. Enter a shorter door width." }]);
   const open = perimeter - door;
   const needed = open * (1 + waste / 100);
-  const pieceLine = (feet, emphasize) => {
-    const count = formatInt(ceilCount(needed / feet));
-    const lengthLabel = unit === "metric" ? `${formatTrim(feet * FT_TO_M, 1)} m` : `${formatTrim(feet, 0)} ft`;
+  const stocks = unit === "metric"
+    ? [2.4, 3.6, 4.8].map((meters) => ({ feet: meters / FT_TO_M, lengthLabel: `${formatTrim(meters, 1)} m` }))
+    : [8, 12, 16].map((feet) => ({ feet, lengthLabel: `${formatTrim(feet, 0)} ft` }));
+  const pieceLine = (stock, emphasize) => {
+    const count = formatInt(ceilCount(needed / stock.feet));
     return {
-      label: `${lengthLabel} pieces`,
+      label: `${stock.lengthLabel} pieces`,
       value: count,
-      ...(emphasize ? { emphasis: true, bar: true, barText: `${count} pieces (${lengthLabel})` } : {}),
+      ...(emphasize ? { emphasis: true, bar: true, barText: `${count} pieces (${stock.lengthLabel})` } : {}),
     };
   };
   const lines = [
     { label: "Length after the door", value: displayFeet(open, unit) },
     { label: "With extra", value: unit === "metric" ? `${formatTrim(needed * FT_TO_M, 2)} m` : `${formatTrim(needed, 2)} ft`, emphasis: true },
-    pieceLine(8, true),
-    pieceLine(12, false),
-    pieceLine(16, false),
+    ...stocks.map((stock, index) => pieceLine(stock, index === 0)),
   ];
   return finish(lines, "Length after the door = the room perimeter − the door width. Pieces = that length, plus your extra percent, ÷ the piece length, rounded up.");
 }

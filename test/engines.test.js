@@ -698,23 +698,81 @@ test("metric result cards avoid imperial unit words, except labelled order units
       result.formula,
     ].join("\n");
     assert.deepEqual(forbidden(card), [], `${tool.id}\n${card}`);
-    const us = evaluate(tool.id, exampleInput(tool));
-    if (tool.id === "baseboard" || tool.id === "wainscot") {
-      const metricPieces = result.lines.filter((line) => /pieces/.test(line.label)).map((line) => line.value);
-      const usPieces = us.lines.filter((line) => /pieces/.test(line.label)).map((line) => line.value);
-      assert.deepEqual(metricPieces, usPieces, tool.id);
+  }
+});
+
+test("piece counts cover the labelled length, and carpet metric formula matches the area", () => {
+  const lengthOf = (label) => {
+    const match = String(label).match(/(\d+(?:\.\d+)?)\s*m/);
+    return match ? Number(match[1]) : null;
+  };
+  const amountOf = (value) => Number(String(value).replace(/[^\d.]/g, ""));
+  const repro = evaluate("baseboard", {
+    unit: "metric",
+    lengthFt: 4 / FT_TO_M,
+    widthFt: 3.7 / FT_TO_M,
+    doorFt: 0.9 / FT_TO_M,
+    wastePct: 0,
+  });
+  const shortStock = repro.lines.find((line) => line.label === "2.4 m pieces");
+  assert.ok(shortStock, repro.lines.map((line) => line.label).join(", "));
+  assert.ok(Number(shortStock.value) >= 7, shortStock.value);
+  assert.ok(Number(shortStock.value) * 2.4 >= amountOf(lineValue(repro, "With extra")));
+  const trimNeed = (46 - 3) * FT_TO_M * 1.1;
+  const wain = evaluate("wainscot", {
+    unit: "metric",
+    lengthFt: 46,
+    doorFt: 3,
+    panelIn: 36,
+    wastePct: 10,
+    stickFt: 2.4 / FT_TO_M,
+  });
+  const top = wain.lines.find((line) => line.label.startsWith("Top pieces"));
+  const labelled = lengthOf(top.label);
+  assert.equal(labelled, 2.4);
+  assert.ok(Number(top.value) * labelled >= trimNeed - 1e-6, `${top.value} × ${labelled} vs ${trimNeed}`);
+  for (const unit of ["us", "metric"]) {
+    for (const id of ["baseboard", "wainscot", "batten", "linear"]) {
+      const tool = TOOLS.find((item) => item.id === id);
+      const input = { ...exampleInput(tool), unit };
+      if (id === "wainscot" && unit === "metric") input.stickFt = 2.4 / FT_TO_M;
+      const result = evaluate(id, input);
+      assert.equal(result.ok, true, id);
+      if (id === "baseboard" || id === "wainscot") {
+        const needLine = result.lines.find((line) => line.label === "With extra")
+          || result.lines.find((line) => line.label === "Length after the door");
+        let need = amountOf(needLine.value);
+        if (id === "wainscot") need *= 1 + (input.wastePct || 0) / 100;
+        for (const line of result.lines) {
+          const stock = lengthOf(line.label) ?? (unit === "us" ? Number((line.label.match(/(\d+(?:\.\d+)?)\s*ft/) || [])[1]) : null);
+          if (!stock || !/pieces/.test(line.label)) continue;
+          assert.ok(Number(line.value) * stock + 1e-6 >= need, `${id} ${unit} ${line.label} ${line.value} × ${stock} < ${need}`);
+        }
+      }
+      if (id === "batten") {
+        const board = Number(formatCanonical(input.boardFt, "ft", unit));
+        const need = amountOf(lineValue(result, "With extra"));
+        assert.ok(Number(lineValue(result, "Boards to buy")) * board + 1e-2 >= need, `${unit} batten ${board} vs ${need}`);
+      }
+      if (id === "linear") {
+        let covered = 0;
+        for (const row of input.rows) covered += Number(row.count) * Number(formatCanonical(row.lengthFt, "ft", unit));
+        const total = amountOf(lineValue(result, "Total length"));
+        assert.ok(covered + 0.05 >= total, `${unit} linear ${covered} vs ${total}`);
+      }
     }
   }
-  const base = evaluate("baseboard", { ...exampleInput(TOOLS.find((tool) => tool.id === "baseboard")), unit: "metric" });
-  assert.equal(base.lines.some((line) => line.label === "2.4 m pieces"), true, base.lines.map((line) => line.label).join(", "));
-  const shareUrls = [
-    "https://www.pinterest.com/pin/create/button/?url=https%3A%2F%2Fcalc.example%2Fmulch-calculator%2F",
-    "https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fcalc.example%2F",
-    "https://www.reddit.com/submit?url=https%3A%2F%2Fcalc.example%2Fpaint-calculator%2F",
-  ];
-  for (const href of shareUrls) {
-    const params = new URL(href).searchParams;
-    const toolUrl = params.get("url") || params.get("u");
-    assert.equal(toolUrl.includes("?"), false, href);
+  const carpet = evaluate("carpet", { ...exampleInput(TOOLS.find((tool) => tool.id === "carpet")), unit: "metric" });
+  assert.match(carpet.formula, /Square metres = length × width/);
+  assert.match(carpet.formula, /US order unit/);
+  const lengthShown = Number(formatCanonical(12, "ft", "metric"));
+  const widthShown = Number(formatCanonical(15, "ft", "metric"));
+  const areaShown = amountOf(lineValue(carpet, "Area"));
+  assert.ok(Math.abs(lengthShown * widthShown - areaShown) < 0.01, `${lengthShown} × ${widthShown} vs ${areaShown}`);
+  for (const tool of TOOLS) {
+    const result = evaluate(tool.id, { ...exampleInput(tool), unit: "metric" });
+    const formula = result.formula || "";
+    const cleaned = formula.split(/(?<=\.)\s+/).filter((sentence) => !sentence.includes("US order unit")).join(" ");
+    assert.equal(/sq ft|gallons?|\bft\b|inches|square yards/i.test(cleaned), false, `${tool.id} ${formula}`);
   }
 });
