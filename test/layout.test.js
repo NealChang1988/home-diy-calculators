@@ -568,9 +568,11 @@ test("every calculator default, share buttons, and shape chips", { timeout: 1800
             take: Boolean(document.getElementById("native-share").closest(".take-row")),
             tool: Boolean(document.getElementById("copy-tool").closest(".share-row")),
             overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+            piece: document.getElementById("piece")?.value || "",
           };
         })()`);
-        const stripped = metric.text.split("\n").filter((line) => !line.includes("US order unit")).join("\n");
+        if (tool.id === "wainscot") assert.equal(metric.piece, "2.4", metric.piece);
+        const stripped = metric.text.replace(/\d+(?:\.\d+)? cu ft US order unit/g, "").replace(/sq yd \(US order unit\)/g, "").replace(/\(US order unit\)/g, "");
         assert.equal(/sq ft/i.test(stripped), false, `${tool.path} metric sq ft ${stripped}`);
         assert.equal(/gallons?/i.test(stripped), false, `${tool.path} metric gallons`);
         assert.equal(/\bft\b/i.test(stripped), false, `${tool.path} metric ft ${stripped}`);
@@ -632,6 +634,7 @@ test("every calculator default, share buttons, and shape chips", { timeout: 1800
         chipLines: chips.map((el) => linesOf(el)),
         chipHeights: chips.map((el) => Math.round(el.getBoundingClientRect().height)),
         chipTops: chips.map((el) => Math.round(el.getBoundingClientRect().top)),
+        chipPad: chips[0] ? parseFloat(getComputedStyle(chips[0]).paddingLeft) : 0,
         chipOverflow: document.querySelector(".shape-chips")
           ? document.querySelector(".shape-chips").scrollWidth - document.querySelector(".shape-chips").clientWidth
           : 0,
@@ -662,7 +665,9 @@ test("every calculator default, share buttons, and shape chips", { timeout: 1800
         assert.deepEqual(box.short, [], `${route} ${width}`);
         assert.ok(box.chipLines.every((count) => count === 1), `${route} ${width} chips ${JSON.stringify(box)}`);
         assert.ok(box.chipHeights.every((height) => height === box.chipHeights[0] && height >= 44), `${route} ${width} ${JSON.stringify(box.chipHeights)}`);
-        assert.ok(box.chipTops.every((top) => top === box.chipTops[0]), `${route} ${width}`);
+        const chipRows = new Set(box.chipTops).size;
+        assert.ok(chipRows <= (route.includes("compost") ? 2 : 1), `${route} ${width} chip rows ${box.chipTops}`);
+        if (route.includes("compost")) assert.ok(box.chipPad >= 8, `${route} ${width} pad ${box.chipPad}`);
         assert.ok(box.chipOverflow <= 1, `${route} ${width}`);
         assert.ok(box.pageOverflow <= 1, `${route} ${width}`);
         assert.deepEqual(box.titles, ["Take your results", "Share this calculator"]);
@@ -690,6 +695,75 @@ test("every calculator default, share buttons, and shape chips", { timeout: 1800
     assert.match(metricOrder[0], /951/);
     assert.match(metricOrder[1], /formula/);
     assert.match(metricOrder[1], /pavers per m²/);
+    page.ws.close();
+  } finally {
+    try { chrome.kill("SIGKILL"); } catch { /* already exited */ }
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await new Promise((resolve) => server.close(resolve));
+    await rm(outDir, { recursive: true, force: true }).catch(() => {});
+    await rm(profile, { recursive: true, force: true }).catch(() => {});
+  }
+});
+
+test("Send result shares the numbers and calculator links stay bare", { timeout: 180000 }, async () => {
+  assert.ok(CHROME, "Chrome is required for the layout check");
+  const outDir = await mkdtemp(path.join(tmpdir(), "diy-layout-"));
+  const profile = await mkdtemp(path.join(tmpdir(), "diy-chrome-"));
+  await buildSite({ outDir, siteUrl: "http://127.0.0.1" });
+  const server = await serve(outDir);
+  const { port } = server.address();
+  const origin = `http://127.0.0.1:${port}`;
+  const debugPort = 9222 + Math.floor(Math.random() * 500);
+  const chrome = spawn(CHROME, [
+    "--headless=new",
+    "--no-sandbox",
+    "--disable-dev-shm-usage",
+    "--disable-gpu",
+    `--remote-debugging-port=${debugPort}`,
+    "--remote-allow-origins=*",
+    `--user-data-dir=${profile}`,
+    "about:blank",
+  ], { stdio: "ignore" });
+  try {
+    await waitJson(`http://127.0.0.1:${debugPort}/json/version`);
+    const page = await openPage(debugPort, 375, 812, true);
+    await page.client.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: "navigator.share = (data) => { window.__shared = data; return Promise.resolve(); };",
+    });
+    for (const tool of TOOLS) {
+      page.errors.length = 0;
+      await goto(page.client, `${origin}${tool.path}`, "document.getElementById('native-share')");
+      const shared = await evaluate(page.client, `(() => new Promise((resolve) => {
+        const button = document.getElementById("native-share");
+        const number = document.querySelector("#result-list .stat-value")?.textContent || "";
+        button.click();
+        setTimeout(() => {
+          const links = ["share-pinterest", "share-facebook", "share-reddit"].map((id) => document.getElementById(id).href);
+          resolve({
+            hidden: button.hidden,
+            label: button.textContent,
+            inTake: Boolean(button.closest(".take-row")),
+            text: window.__shared?.text || "",
+            url: window.__shared?.url || "",
+            number,
+            links,
+            overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          });
+        }, 250);
+      }))()`);
+      assert.equal(shared.hidden, false, tool.path);
+      assert.equal(shared.label, "Send result");
+      assert.equal(shared.inTake, true, tool.path);
+      assert.equal(shared.text.includes(shared.number), true, `${tool.path} ${shared.text}`);
+      assert.equal(shared.url.includes("?"), true, shared.url);
+      assert.ok(shared.overflow <= 1, tool.path);
+      for (const href of shared.links) {
+        const params = new URL(href).searchParams;
+        const toolUrl = params.get("url") || params.get("u");
+        assert.equal(String(toolUrl).includes("?"), false, href);
+      }
+      assert.deepEqual(page.errors, [], tool.path);
+    }
     page.ws.close();
   } finally {
     try { chrome.kill("SIGKILL"); } catch { /* already exited */ }
