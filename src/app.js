@@ -1,5 +1,5 @@
 import { toolById } from "./catalog.js";
-import { evaluate } from "./calculate.js";
+import { evaluate, summaryText } from "./calculate.js";
 import {
   LIMIT_BAD,
   LIMIT_POSITIVE,
@@ -11,6 +11,7 @@ import {
   PERCENT_HINT,
   PITCH_HINT,
   RATE_HINT,
+  fieldText,
   formatCanonical,
   kgPerCubicMeter,
   parseCanonical,
@@ -18,6 +19,7 @@ import {
   unitLabel,
 } from "./engines.js";
 
+const EMPTY_RESULT = "Enter your measurements to see the result.";
 const UNIT_KEY = "home-diy:v1:unit";
 const toolKey = (id) => `home-diy:v1:${id}`;
 
@@ -132,6 +134,12 @@ function refreshUnitTags() {
       ? `${size} cu ft (${Math.round(liters * 10) / 10} L)`
       : `${size} cu ft`;
   });
+  document.querySelectorAll("[data-label-us]").forEach((node) => {
+    node.textContent = unit === "metric" ? node.dataset.labelMetric : node.dataset.labelUs;
+  });
+  document.querySelectorAll("[data-hint-us]").forEach((node) => {
+    node.textContent = unit === "metric" ? node.dataset.hintMetric : node.dataset.hintUs;
+  });
   document.querySelectorAll("[data-kind='density']").forEach((input) => {
     const hint = input.closest("label")?.querySelector(".hint");
     const tons = Number(input.dataset.canonical);
@@ -149,7 +157,7 @@ function showValue(input) {
     input.value = "";
     return;
   }
-  input.value = formatCanonical(Number(input.dataset.canonical), input.dataset.kind, unit);
+  input.value = fieldText(input.dataset.typed, input.dataset.typedUnit, unit, input.dataset.canonical, input.dataset.kind);
 }
 
 function markParse(input) {
@@ -187,6 +195,8 @@ function markParse(input) {
   }
   input.dataset.invalid = "0";
   input.dataset.canonical = String(storeNumber(parsed.value));
+  input.dataset.typed = text;
+  input.dataset.typedUnit = unit;
   delete input.dataset.message;
 }
 
@@ -475,27 +485,19 @@ function pageUrl() {
   return `${location.origin}${path}`;
 }
 
-function summaryText(result, url) {
-  const lines = [`${tool.name}`];
-  for (const line of result.lines) lines.push(`${line.label}: ${line.value}`);
-  lines.push("");
-  lines.push(url);
-  return lines.join("\n");
-}
-
 function shareHref(url, summary) {
-  const title = tool.title;
-  const description = summary.endsWith(url) ? summary : `${summary}\n\n${url}`;
+  const bare = `${location.origin}${location.pathname}`;
+  const description = tool.description || tool.name;
   const image = document.querySelector('meta[property="og:image"]')?.content || "";
   const pin = document.getElementById("share-pinterest");
   const facebook = document.getElementById("share-facebook");
   const reddit = document.getElementById("share-reddit");
   if (pin) {
-    pin.href = `https://www.pinterest.com/pin/create/button/?url=${encodeURIComponent(url)}&media=${encodeURIComponent(image)}&description=${encodeURIComponent(description)}`;
+    pin.href = `https://www.pinterest.com/pin/create/button/?url=${encodeURIComponent(bare)}&media=${encodeURIComponent(image)}&description=${encodeURIComponent(description)}`;
   }
-  if (facebook) facebook.href = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`;
-  if (reddit) reddit.href = `https://www.reddit.com/submit?url=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}`;
-  return description;
+  if (facebook) facebook.href = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(bare)}`;
+  if (reddit) reddit.href = `https://www.reddit.com/submit?url=${encodeURIComponent(bare)}&title=${encodeURIComponent(tool.title)}`;
+  return summary;
 }
 
 let lastSummary = "";
@@ -503,10 +505,22 @@ let lastSummary = "";
 function showQuiet() {
   clearFieldErrors();
   const list = document.getElementById("result-list");
-  if (list) list.replaceChildren();
+  if (list) {
+    list.replaceChildren();
+    const note = document.createElement("p");
+    note.className = "hint";
+    note.textContent = EMPTY_RESULT;
+    list.append(note);
+  }
   const formula = document.getElementById("formula");
   if (formula) formula.textContent = "";
-  updateBar(null);
+  const bar = document.getElementById("result-bar");
+  const text = document.getElementById("result-bar-text");
+  if (bar && text) {
+    text.textContent = EMPTY_RESULT;
+    bar.hidden = false;
+    bar.classList.add("is-shown");
+  }
 }
 
 function updateCaps() {
@@ -561,16 +575,17 @@ function updateBar(result) {
   const bar = document.getElementById("result-bar");
   const text = document.getElementById("result-bar-text");
   if (!bar || !text) return;
-  const main = result?.lines?.find((line) => line.hero)
+  const main = result?.lines?.find((line) => line.bar)
+    || result?.lines?.find((line) => line.hero)
     || result?.lines?.find((line) => line.emphasis)
-    || result?.lines?.[0];
+    || result?.lines?.find((line) => line.label);
   if (!main) {
     bar.hidden = true;
     bar.classList.remove("is-shown");
     text.textContent = "";
     return;
   }
-  text.textContent = barLabel(main);
+  text.textContent = main.barText || barLabel(main);
   bar.hidden = false;
   bar.classList.add("is-shown");
 }
@@ -615,11 +630,13 @@ function refresh() {
   const result = evaluate(tool.id, projectFromDom());
   if (!result.ok) {
     if (suppressErrors) showQuiet();
-    else showErrors(result.errors);
+    else {
+      showErrors(result.errors);
+      updateBar(null);
+    }
     lastSummary = "";
     const url = pageUrl();
     updatePrint(url);
-    updateBar(null);
     bareShare();
     remember();
     return;
@@ -627,7 +644,7 @@ function refresh() {
   showResult(result);
   updateBar(result);
   const url = pageUrl();
-  lastSummary = summaryText(result, url);
+  lastSummary = summaryText(tool.name, result.lines, url);
   shareHref(url, lastSummary);
   updatePrint(url);
   remember();
@@ -648,6 +665,19 @@ function snapshot() {
       }
       return record;
     }),
+    typed: {
+      areas: [...document.querySelectorAll("#areas .area")].map((area) => {
+        const record = {};
+        area.querySelectorAll("[data-part]").forEach((input) => {
+          if (input.dataset.typed) record[input.dataset.part] = input.dataset.typed;
+        });
+        return record;
+      }),
+      fields: Object.fromEntries(tool.fields.map((field) => {
+        const el = document.getElementById(field.id);
+        return [field.id, el?.dataset.typed || ""];
+      })),
+    },
     boxes: [...document.querySelectorAll("#boxes .repeat")].map((row) => ({
       length: row.querySelector("[data-part='length']").dataset.canonical || "",
       width: row.querySelector("[data-part='width']").dataset.canonical || "",
@@ -994,6 +1024,7 @@ function filterTools(query) {
       empty.hidden = true;
     } else if (!matches.length) {
       count.textContent = "0 calculators";
+      empty.textContent = `No calculators match "${query.trim()}".`;
       empty.hidden = false;
     } else {
       empty.hidden = true;
@@ -1106,6 +1137,8 @@ function clearDimensions() {
     if (input.dataset.part === "shape") return;
     input.value = "";
     delete input.dataset.canonical;
+    delete input.dataset.typed;
+    delete input.dataset.typedUnit;
     input.dataset.invalid = "0";
     input.removeAttribute("aria-invalid");
   });
@@ -1115,11 +1148,38 @@ function clearDimensions() {
     if (!el || el.type === "checkbox") continue;
     el.value = "";
     delete el.dataset.canonical;
+    delete el.dataset.typed;
+    delete el.dataset.typedUnit;
     el.dataset.invalid = "0";
     el.removeAttribute("aria-invalid");
   }
   cleared = false;
   suppressErrors = true;
+}
+
+function restoreTyped(saved) {
+  if (!saved?.typed || saved.unit !== unit) return;
+  document.querySelectorAll("#areas .area").forEach((area, index) => {
+    const typed = saved.typed.areas?.[index];
+    const canon = saved.areas?.[index];
+    if (!typed || !canon) return;
+    for (const [part, text] of Object.entries(typed)) {
+      const input = area.querySelector(`[data-part='${part}']`);
+      if (!input || !text) continue;
+      if (String(input.dataset.canonical ?? "") !== String(canon[part] ?? "")) continue;
+      input.dataset.typed = text;
+      input.dataset.typedUnit = saved.unit;
+      input.value = text;
+    }
+  });
+  for (const [id, text] of Object.entries(saved.typed.fields || {})) {
+    const input = document.getElementById(id);
+    if (!input || !text) continue;
+    if (String(input.dataset.canonical ?? "") !== String(saved.fields?.[id] ?? "")) continue;
+    input.dataset.typed = text;
+    input.dataset.typedUnit = saved.unit;
+    input.value = text;
+  }
 }
 
 function bareShare() {
@@ -1147,6 +1207,7 @@ function initCalculator() {
     refreshUnitTags();
     document.querySelectorAll("[data-canonical]").forEach(showValue);
   }
+  restoreTyped(saved);
   const project = document.getElementById("project");
   if (project) {
     project.addEventListener("change", () => {
@@ -1210,8 +1271,10 @@ function initCalculator() {
   const copyResult = document.getElementById("copy-result");
   if (copyResult) {
     copyResult.addEventListener("click", () => {
-      if (document.querySelector("[data-invalid='1']") || !lastSummary) {
-        showActionNote("Fix the red field first.");
+      if (!lastSummary) {
+        showActionNote(document.getElementById("result-list")?.textContent?.includes(EMPTY_RESULT)
+          ? ""
+          : "Fix the red field first.");
         bareShare();
         return;
       }

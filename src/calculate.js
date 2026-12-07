@@ -1,8 +1,10 @@
 import {
   FT2_TO_M2,
   FT_TO_M,
+  IN_TO_CM,
   KG_PER_LB,
   L_PER_GAL,
+  M3_PER_YD3,
   LIMIT_DENSITY,
   LIMIT_LENGTH,
   LIMIT_POSITIVE,
@@ -170,6 +172,13 @@ function priceLines(errors, input, parts) {
   return lines;
 }
 
+function bagLabel(size, unit) {
+  const cu = `${formatTrim(size, 2)} cu ft`;
+  if (unit !== "metric") return `Bags (${cu})`;
+  const liters = Math.round(((size * M3_PER_YD3 * 1000) / 27) * 10) / 10;
+  return `Bags (${cu} / ${formatTrim(liters, 1)} L)`;
+}
+
 function materialLines(unit, areaFt2, vol, options) {
   const lines = [
     { label: "Area", value: displayArea(areaFt2, unit) },
@@ -181,7 +190,7 @@ function materialLines(unit, areaFt2, vol, options) {
   }
   if (options.bags && vol.bags != null) {
     lines.push({
-      label: `Bags (${formatTrim(options.bagFt3, 2)} cu ft)`,
+      label: bagLabel(options.bagFt3, unit),
       value: formatInt(vol.bags),
       emphasis: true,
     });
@@ -189,7 +198,7 @@ function materialLines(unit, areaFt2, vol, options) {
   for (const size of options.compareBags || []) {
     if (Math.abs(size - options.bagFt3) < 1e-9) continue;
     lines.push({
-      label: `Bags (${formatTrim(size, 2)} cu ft)`,
+      label: bagLabel(size, unit),
       value: formatInt(ceilCount(vol.ft3 / size)),
     });
   }
@@ -291,8 +300,8 @@ function runCubic(input, { cap = true } = {}) {
   if (errors.length) return fail(errors);
   const yd3 = ft3 / 27;
   const lines = [
-    { label: "Volume", value: `${formatTrim(ft3, 3)} cu ft`, emphasis: true },
-    { label: "Yards", value: unit === "metric" ? `${displayYd(yd3)} (US order unit)` : displayYd(yd3), emphasis: true },
+    { label: "Volume", value: displayCuFt(ft3, unit), emphasis: true },
+    { label: "Yards", value: unit === "metric" ? `${displayYd(yd3)} (US order unit)` : displayYd(yd3), emphasis: true, bar: true },
     { label: "Cubic meters", value: `${formatFixed(yd3 * 0.764555, 3)} m³`, emphasis: true },
   ];
   return finish(lines, "Cubic feet = length × width × height. Cubic yards = cubic feet ÷ 27. Cubic meters = cubic yards × 0.764555.");
@@ -315,7 +324,7 @@ function runTons(input) {
   if (errors.length || shortTons == null || yd3 == null) return fail(errors);
   const lines = [
     { label: "Weight", value: unit === "metric" ? `${formatFixed(metricTonsFromShort(shortTons), 2)} metric tons` : `${formatTrim(shortTons, 3)} tons`, emphasis: true },
-    { label: "Yards", value: unit === "metric" ? `${displayYd(yd3)} (US order unit)` : displayYd(yd3), emphasis: true },
+    { label: "Yards", value: unit === "metric" ? `${displayYd(yd3)} (US order unit)` : displayYd(yd3), emphasis: true, bar: true },
     { label: "Cubic meters", value: `${formatFixed(yd3 * 0.764555, 3)} m³` },
   ];
   if (unit === "metric") {
@@ -572,7 +581,7 @@ function runPaint(input) {
   const paint = paintGallons(net, coats, coverage);
   const lines = [
     { label: "Wall area", value: displayArea(net, unit) },
-    { label: "Gallons", value: unit === "metric" ? `${formatFixed(paint.gallons * L_PER_GAL, 2)} liters` : `${formatFixed(paint.gallons, 3)} gallons` },
+    { label: unit === "metric" ? "Liters" : "Gallons", value: unit === "metric" ? `${formatFixed(paint.gallons * L_PER_GAL, 2)} liters` : `${formatFixed(paint.gallons, 3)} gallons` },
     {
       label: "To buy",
       value: unit === "metric"
@@ -773,7 +782,7 @@ function runBatten(input) {
   }
   const lines = [
     { label: "Boards", value: formatInt(layout.count), emphasis: true, tile: true },
-    { label: "Gap", value: formatInches(layout.gap), tile: true },
+    { label: "Gap", value: unit === "metric" ? `${formatTrim(layout.gap * IN_TO_CM, 2)} cm` : formatInches(layout.gap), tile: true },
     { label: "Total length", value: unit === "metric" ? `${formatTrim(layout.lengthFt * FT_TO_M, 2)} m` : `${formatTrim(layout.lengthFt, 2)} ft` },
     { label: "With extra", value: unit === "metric" ? `${formatTrim(layout.withWaste * FT_TO_M, 2)} m` : `${formatTrim(layout.withWaste, 2)} ft` },
     { label: "Boards to buy", value: formatInt(layout.boards), emphasis: true },
@@ -787,7 +796,7 @@ function runBatten(input) {
       value: `Your wall is taller than one ${boardLabel} board. Choose a longer board length or plan a joint.`,
     });
   }
-  return finish(lines, "Boards are placed at both ends. The count is the smallest number whose gap is no wider than the gap you entered. Horizontal boards are added at the wall width, then your extra percent is applied. When the wall is taller than one board, each vertical board uses enough sticks to cover the height.");
+  return finish(lines, "Boards are placed at both ends. The count is the smallest number whose gap is no wider than the gap you entered. Horizontal boards are added at the wall width, then your extra percent is applied. When the wall is taller than one board, each vertical board uses enough board lengths to cover the height.");
 }
 
 function runBaseboard(input) {
@@ -806,7 +815,7 @@ function runBaseboard(input) {
   const lines = [
     { label: "Length after the door", value: displayFeet(open, unit) },
     { label: "With extra", value: unit === "metric" ? `${formatTrim(needed * FT_TO_M, 2)} m` : `${formatTrim(needed, 2)} ft`, emphasis: true },
-    { label: "8 ft pieces", value: formatInt(ceilCount(needed / 8)), emphasis: true },
+    { label: "8 ft pieces", value: formatInt(ceilCount(needed / 8)), emphasis: true, bar: true, barText: `${formatInt(ceilCount(needed / 8))} pieces (8 ft)` },
     { label: "12 ft pieces", value: formatInt(ceilCount(needed / 12)) },
     { label: "16 ft pieces", value: formatInt(ceilCount(needed / 16)) },
   ];
@@ -856,6 +865,17 @@ export function evaluate(id, input = {}) {
   } catch {
     return fail([{ field: "tool", message: "Check the highlighted fields and enter a number in range." }]);
   }
+}
+
+export function summaryText(name, lines, url) {
+  const out = [name];
+  for (const line of lines || []) {
+    if (!line.label || line.value == null || line.value === "") continue;
+    out.push(`${line.label}: ${line.value}`);
+  }
+  out.push("");
+  out.push(url);
+  return out.join("\n");
 }
 
 export function lineValue(result, label) {

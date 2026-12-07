@@ -241,8 +241,11 @@ test("home and three calculators have no horizontal overflow at 375 and 1280", {
           assert.equal(search.shareHidden, true);
           assert.equal(search.barDisplay, width === 375 ? "flex" : "none");
           assert.equal(search.pin.includes("media="), true, search.pin);
-          const desc = new URL(search.pin).searchParams.get("description") || "";
-          assert.ok(desc.trim().endsWith("http") || /https?:\/\/\S+$/.test(desc.trim()), desc);
+          const pinUrl = new URL(search.pin);
+          assert.equal(pinUrl.searchParams.get("url").includes("?"), false, search.pin);
+          const desc = pinUrl.searchParams.get("description") || "";
+          assert.equal(desc.includes("undefined"), false, desc);
+          assert.equal(desc.includes("951"), false, desc);
         }
         page.ws.close();
       }
@@ -524,6 +527,34 @@ test("every calculator default, share buttons, and shape chips", { timeout: 1800
           if (!line.value) continue;
           assert.equal(seen.text.includes(line.value), true, `${tool.path} ${width} missing ${line.value}`);
         }
+        const copied = await evaluate(page.client, `(() => new Promise((resolve) => {
+          let written = "";
+          const clip = { writeText: (value) => { written = value; return Promise.resolve(); } };
+          Object.defineProperty(navigator, "clipboard", { configurable: true, value: clip });
+          document.getElementById("copy-result").click();
+          const share = document.getElementById("share-pinterest").href;
+          setTimeout(() => resolve({ written, share, note: document.getElementById("action-note").textContent }), 250);
+        }))()`);
+        assert.equal(copied.note, "Copied", `${tool.path} ${copied.note} ${copied.written}`);
+        assert.equal(copied.written.includes("undefined"), false, `${tool.path} ${copied.written}`);
+        assert.equal(new URL(copied.share).searchParams.get("url").includes("?"), false, copied.share);
+        if (tool.id === "paver") {
+          const rows = copied.written.split("\n");
+          assert.equal(rows[1], "Pavers: 951");
+          assert.equal(rows[2], "Area: 192 sq ft");
+        }
+        if (tool.id === "cubic-yard" && width === 375) {
+          const bar = await evaluate(page.client, "document.getElementById('result-bar-text').textContent");
+          assert.match(bar, /2\.778 cu yd/);
+        }
+        if (tool.id === "tons" && width === 375) {
+          const bar = await evaluate(page.client, "document.getElementById('result-bar-text').textContent");
+          assert.match(bar, /3\.571 cu yd/);
+        }
+        if (tool.id === "baseboard" && width === 375) {
+          const bar = await evaluate(page.client, "document.getElementById('result-bar-text').textContent");
+          assert.match(bar, /7 pieces \(8 ft\)/);
+        }
       }
     }
     await page.client.send("Emulation.setDeviceMetricsOverride", {
@@ -576,6 +607,13 @@ test("every calculator default, share buttons, and shape chips", { timeout: 1800
         paverOrder: document.body.dataset.tool === "paver"
           ? [...document.querySelectorAll("#result-list > *")].slice(0, 3).map((el) => el.className + " " + el.innerText.replace(/\\s+/g, " ").trim().slice(0, 80))
           : [],
+        titles: [...document.querySelectorAll(".action-title")].map((el) => el.textContent),
+        fonts: {
+          chip: document.querySelector(".shape-chips .chip") ? parseFloat(getComputedStyle(document.querySelector(".shape-chips .chip")).fontSize) : 0,
+          button: document.querySelector("#copy-result") ? parseFloat(getComputedStyle(document.querySelector("#copy-result")).fontSize) : 0,
+          limits: document.querySelector(".limits") ? parseFloat(getComputedStyle(document.querySelector(".limits")).fontSize) : 16,
+          name: document.querySelector(".wordmark") ? parseFloat(getComputedStyle(document.querySelector(".wordmark")).fontSize) : 0,
+        },
       };
     })()`;
     for (const width of [375, 390, 430, 1280]) {
@@ -595,6 +633,11 @@ test("every calculator default, share buttons, and shape chips", { timeout: 1800
         assert.ok(box.chipTops.every((top) => top === box.chipTops[0]), `${route} ${width}`);
         assert.ok(box.chipOverflow <= 1, `${route} ${width}`);
         assert.ok(box.pageOverflow <= 1, `${route} ${width}`);
+        assert.deepEqual(box.titles, ["Take your results", "Share this calculator"]);
+        assert.ok(box.fonts.chip >= 16, `${route} ${width} ${JSON.stringify(box.fonts)}`);
+        assert.ok(box.fonts.button >= 16, `${route} ${width}`);
+        assert.ok(box.fonts.limits >= 16, `${route} ${width}`);
+        assert.ok(box.fonts.name >= 16, `${route} ${width}`);
         if (route === "/") {
           assert.match(box.paverOrder[0], /hero/);
           assert.match(box.paverOrder[0], /951/);

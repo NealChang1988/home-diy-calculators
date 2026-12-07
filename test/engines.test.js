@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { evaluate, lineValue } from "../src/calculate.js";
+import { evaluate, lineValue, summaryText } from "../src/calculate.js";
+import { exampleInput, exampleResult, TOOLS } from "../src/catalog.js";
 import {
   FT_TO_M,
   areaEngine,
   ceilCount,
+  fieldText,
   formatCanonical,
   lengthEngine,
   parseCanonical,
@@ -149,7 +151,7 @@ test("mulch, gravel, and the metric gravel example", () => {
   assert.equal(lineValue(metric, "Volume"), "1.44 m³");
   assert.equal(lineValue(metric, "Yards"), "1.883 cu yd (US order unit)");
   assert.equal(lineValue(metric, "Weight"), "2.39 metric tons");
-  assert.equal(lineValue(metric, "Bags (0.5 cu ft)"), "102");
+  assert.equal(lineValue(metric, "Bags (0.5 cu ft / 14.2 L)"), "102");
 
   const switched = evaluate("gravel", {
     unit: "metric",
@@ -159,7 +161,7 @@ test("mulch, gravel, and the metric gravel example", () => {
     density: 1.4,
     bagFt3: 0.5,
   });
-  assert.equal(lineValue(switched, "Bags (0.5 cu ft)"), lineValue(gravel, "Bags (0.5 cu ft)"));
+  assert.equal(lineValue(switched, "Bags (0.5 cu ft / 14.2 L)"), lineValue(gravel, "Bags (0.5 cu ft)"));
   assert.equal(lineValue(switched, "Yards").replace(" (US order unit)", ""), lineValue(gravel, "Yards"));
   assert.match(lineValue(switched, "Yards"), /\(US order unit\)/);
   assert.match(lineValue(switched, "Weight"), /metric tons/);
@@ -613,4 +615,64 @@ test("common price, percent, pitch, and mixed-fraction spellings parse", () => {
   assert.equal(lineValue(roof, "Bundles"), lineValue(evaluate("roof", {
     lengthFt: 40, widthFt: 30, pitch: 6, wastePct: 10, bundlesPerSquare: 3,
   }), "Bundles"));
+});
+
+test("full-width digits and one-half parse, and a bare space is not a number", () => {
+  assert.equal(parseLength("１２").feet, 12);
+  assert.equal(parseLength("１２．５").feet, 12.5);
+  assert.equal(parseLength("12 ½").feet, 12.5);
+  assert.equal(parseNumber("１２").value, 12);
+  assert.equal(parseNumber("１２．５").value, 12.5);
+  assert.equal(parseNumber("12 ½").value, 12.5);
+  assert.equal(parseCanonical("１２", "integer", "us").value, 12);
+  assert.equal(parseCanonical("12 ½", "integer", "us").ok, false);
+  assert.equal(parseNumber("12 6").ok, false);
+  assert.equal(parseLength("12 6").feet, 12.5);
+  assert.equal(parseNumber("1,000").value, 1000);
+  assert.equal(parseNumber("3,5").value, 3.5);
+  assert.equal(parseNumber("abc").ok, false);
+  const home = evaluate("paver", {
+    areas: [rect(parseLength("12 6").feet, 16)],
+    paverLIn: 4,
+    paverWIn: 8,
+    wastePct: 10,
+    baseIn: 4,
+    sandIn: 1,
+    bagFt3: 0.5,
+    baseDensity: 1.4,
+    sandDensity: 1.35,
+  });
+  assert.equal(lineValue(home, "Pavers"), "990");
+  assert.equal(fieldText("12 6", "us", "us", 12.5, "ft"), "12 6");
+  assert.equal(fieldText("12 6", "us", "metric", 12.5, "ft"), formatCanonical(12.5, "ft", "metric"));
+});
+
+test("copy text skips unlabeled lines and metric results name their units", () => {
+  for (const tool of TOOLS) {
+    const result = exampleResult(tool);
+    const text = summaryText(tool.name, result.lines, `https://example.test${tool.path}`);
+    assert.equal(text.includes("undefined"), false, tool.id);
+    assert.equal(result.ok, true, tool.id);
+  }
+  const paver = exampleResult(TOOLS[0]);
+  const copied = summaryText("Paver Calculator", paver.lines, "https://example.test/");
+  const rows = copied.split("\n");
+  assert.equal(rows[1], "Pavers: 951");
+  assert.equal(rows[2], "Area: 192 sq ft");
+  const mulch = evaluate("mulch", { ...exampleInput(TOOLS.find((tool) => tool.id === "mulch")), unit: "metric" });
+  assert.equal(lineValue(mulch, "Bags (2 cu ft / 56.6 L)"), "10");
+  const yard = evaluate("cubic-yard", { ...exampleInput(TOOLS.find((tool) => tool.id === "cubic-yard")), unit: "metric" });
+  assert.match(lineValue(yard, "Volume"), /m³/);
+  const paint = evaluate("paint", { ...exampleInput(TOOLS.find((tool) => tool.id === "paint")), unit: "metric" });
+  assert.equal(paint.lines.some((line) => line.label === "Gallons"), false);
+  assert.equal(paint.lines.some((line) => line.label === "Liters"), true);
+  for (const tool of TOOLS) {
+    const result = evaluate(tool.id, { ...exampleInput(tool), unit: "metric" });
+    if (!result.ok) continue;
+    const body = result.lines.map((line) => `${line.label} ${line.value}`).join("\n");
+    const bareFeet = body.replace(/cu ft \/ [\d.]+ L/g, "").replace(/\(US order unit\)/g, "");
+    assert.equal(/cu ft/.test(bareFeet), false, `${tool.id} ${body}`);
+    assert.equal(/\bGallons\b/.test(body), false, tool.id);
+    assert.equal(/(^|\s)in(\s|$)/.test(body), false, `${tool.id} ${body}`);
+  }
 });

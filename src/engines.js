@@ -80,14 +80,40 @@ export function formatMoney(n) {
  * Parse a written number.
  * "1,000" is one thousand. "3,5" is 3.5 when the comma is not a thousands group.
  */
+/** Full-width digits and ． become half-width. ½ is one half. */
+export function normalizeWritten(input) {
+  return String(input ?? "")
+    .replace(/[０-９]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .replace(/．/g, ".")
+    .replace(/½/g, " 1/2")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function parseNumber(input) {
   if (typeof input === "number") {
     if (!Number.isFinite(input)) return { ok: false, reason: "invalid" };
     return { ok: true, value: input };
   }
-  let raw = String(input ?? "").trim();
+  let raw = normalizeWritten(input);
   if (!raw) return { ok: false, reason: "empty" };
   raw = raw.replace(/^\$/, "").replace(/%$/, "").trim();
+  const mixed = raw.match(/^([+-]?\d+)\s+(\d+)\s*\/\s*(\d+)$/);
+  if (mixed) {
+    const whole = Number(mixed[1]);
+    const num = Number(mixed[2]);
+    const den = Number(mixed[3]);
+    if (!den) return { ok: false, reason: "invalid" };
+    return { ok: true, value: whole + num / den };
+  }
+  const slash = raw.match(/^([+-]?\d+)\s*\/\s*(\d+)$/);
+  if (slash) {
+    const den = Number(slash[2]);
+    if (!den) return { ok: false, reason: "invalid" };
+    return { ok: true, value: Number(slash[1]) / den };
+  }
+  const spaced = raw.match(/^([+-]?\d+)\s+(\d+)$/);
+  if (spaced && spaced[2].length !== 3) return { ok: false, reason: "invalid" };
   if (/^[+-]?\d{1,3}(?: \d{3})+(?:\.\d+)?$/.test(raw)) raw = raw.replace(/ /g, "");
   raw = raw.replace(/\s+/g, "");
   let sign = 1;
@@ -140,7 +166,7 @@ export function parseLength(input, defaultUnit = "ft") {
     if (!Number.isFinite(input)) return { ok: false, reason: "invalid" };
     return { ok: true, feet: unitToFeet(input, defaultUnit) };
   }
-  let raw = String(input ?? "").trim().toLowerCase();
+  let raw = normalizeWritten(input).toLowerCase();
   if (!raw) return { ok: false, reason: "empty" };
   raw = raw
     .replace(/[′’]/g, "'")
@@ -450,6 +476,12 @@ function trimPlain(n) {
 }
 
 /** Visible text for a canonical value in the active unit system. */
+/** Keep the characters the user typed when they are still the value on screen. */
+export function fieldText(typed, typedUnit, unit, canonical, kind) {
+  if (typed && typedUnit === unit) return String(typed);
+  return formatCanonical(Number(canonical), kind, unit);
+}
+
 export function formatCanonical(value, kind, unit) {
   if (value == null || value === "") return "";
   const n = Number(value);
