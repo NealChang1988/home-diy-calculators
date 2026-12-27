@@ -23,6 +23,16 @@ import {
 const EMPTY_RESULT = "Enter your measurements to see the result.";
 const UNIT_KEY = "home-diy:v1:unit";
 const toolKey = (id) => `home-diy:v1:${id}`;
+let calcTrackTimer = 0;
+
+function track(name, extra) {
+  if (typeof window.diyTrack === "function") window.diyTrack(name, extra);
+}
+
+function trackCalculate() {
+  window.clearTimeout(calcTrackTimer);
+  calcTrackTimer = window.setTimeout(() => track("tool_calculate"), 800);
+}
 
 const tool = toolById(document.body.dataset.tool || "");
 let unit = "us";
@@ -234,6 +244,7 @@ function bindInput(input) {
     if (input.dataset.kind === "select") input.dataset.canonical = input.value;
     else if (input.dataset.kind !== "check") markParse(input);
     refresh();
+    trackCalculate();
   });
   if (eventName === "input") {
     input.addEventListener("blur", () => {
@@ -1066,35 +1077,192 @@ function filterTools(query) {
   }
 }
 
-function initChrome() {
-  const toggle = document.querySelector(".tools-toggle");
-  const panel = document.getElementById("tools-panel");
+function navItems() {
+  return [...document.querySelectorAll("#all-calc-panel [data-nav-name]")].map((link) => ({
+    name: link.dataset.navName,
+    group: link.dataset.navGroup || "",
+    href: link.getAttribute("href"),
+    keywords: link.dataset.keywords || "",
+    blurb: link.dataset.blurb || "",
+    link,
+  }));
+}
+
+function navScore(item, q) {
+  if (!q) return 1;
+  const name = item.name.toLowerCase();
+  const keywords = `${item.keywords} ${item.blurb}`.toLowerCase();
+  const group = item.group.toLowerCase();
+  if (name === q || name.startsWith(q)) return 4;
+  if (name.includes(q)) return 3;
+  if (keywords.includes(q)) return 2;
+  if (group.includes(q)) return 1;
+  return 0;
+}
+
+function matchNav(query) {
+  const q = query.trim().toLowerCase();
+  return navItems()
+    .map((item) => ({ item, score: navScore(item, q) }))
+    .filter((entry) => entry.score > 0)
+    .sort((a, b) => b.score - a.score || a.item.name.localeCompare(b.item.name))
+    .map((entry) => entry.item);
+}
+
+function renderSearchDrop(query) {
+  const panel = document.getElementById("header-search-panel");
+  const list = document.getElementById("header-search-results");
+  const empty = document.getElementById("header-search-empty");
+  if (!panel || !list || !empty) return [];
+  const q = query.trim();
+  list.replaceChildren();
+  if (!q) {
+    panel.hidden = true;
+    empty.hidden = true;
+    return [];
+  }
+  const matches = matchNav(q);
+  panel.hidden = false;
+  empty.hidden = matches.length > 0;
+  matches.forEach((item, index) => {
+    const li = document.createElement("li");
+    const anchor = document.createElement("a");
+    anchor.href = item.href;
+    anchor.setAttribute("role", "option");
+    anchor.dataset.navSelect = "search";
+    if (index === 0) anchor.setAttribute("aria-selected", "true");
+    anchor.textContent = `${item.name} · ${item.group}`;
+    li.append(anchor);
+    list.append(li);
+  });
+  return [...list.querySelectorAll("a")];
+}
+
+function filterPanel(query) {
+  const q = query.trim().toLowerCase();
+  const empty = document.getElementById("panel-search-empty");
+  let visible = 0;
+  document.querySelectorAll("#all-calc-panel .nav-group").forEach((group) => {
+    let groupVisible = 0;
+    group.querySelectorAll("[data-nav-name]").forEach((link) => {
+      const item = {
+        name: link.dataset.navName,
+        group: link.dataset.navGroup || "",
+        keywords: link.dataset.keywords || "",
+        blurb: link.dataset.blurb || "",
+      };
+      const show = !q || navScore(item, q) > 0;
+      link.parentElement.hidden = !show;
+      if (show) groupVisible += 1;
+    });
+    group.hidden = Boolean(q) && groupVisible === 0;
+    visible += groupVisible;
+  });
+  if (empty) empty.hidden = !q || visible > 0;
+}
+
+function setMenuOpen(open) {
+  const toggle = document.querySelector(".all-calc-toggle");
+  const panel = document.getElementById("all-calc-panel");
+  if (!toggle || !panel) return;
+  toggle.setAttribute("aria-expanded", open ? "true" : "false");
+  panel.hidden = !open;
+  if (open && window.matchMedia("(max-width: 959px)").matches) {
+    document.getElementById("panel-search")?.focus();
+  }
+}
+
+function moveSearchActive(delta) {
+  const links = [...document.querySelectorAll("#header-search-results a")];
+  if (!links.length) return;
+  const current = links.findIndex((link) => link.getAttribute("aria-selected") === "true");
+  const next = Math.max(0, Math.min(links.length - 1, (current < 0 ? 0 : current) + delta));
+  links.forEach((link, index) => link.setAttribute("aria-selected", index === next ? "true" : "false"));
+  links[next].scrollIntoView({ block: "nearest" });
+}
+
+function initNav() {
+  const toggle = document.querySelector(".all-calc-toggle");
+  const panel = document.getElementById("all-calc-panel");
+  const headerSearch = document.getElementById("header-search");
+  const panelSearch = document.getElementById("panel-search");
   if (toggle && panel) {
     toggle.addEventListener("click", () => {
-      const open = toggle.getAttribute("aria-expanded") !== "true";
-      toggle.setAttribute("aria-expanded", open ? "true" : "false");
-      panel.hidden = !open;
-    });
-    document.addEventListener("keydown", (event) => {
-      if (event.key !== "Escape" || panel.hidden) return;
-      panel.hidden = true;
-      toggle.setAttribute("aria-expanded", "false");
+      setMenuOpen(toggle.getAttribute("aria-expanded") !== "true");
     });
   }
+  if (headerSearch) {
+    headerSearch.addEventListener("input", () => renderSearchDrop(headerSearch.value));
+    headerSearch.addEventListener("focus", () => {
+      if (headerSearch.value.trim()) renderSearchDrop(headerSearch.value);
+    });
+    headerSearch.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        moveSearchActive(1);
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        moveSearchActive(-1);
+      } else if (event.key === "Enter") {
+        const active = document.querySelector("#header-search-results a[aria-selected='true']")
+          || document.querySelector("#header-search-results a");
+        if (!active) return;
+        event.preventDefault();
+        track("nav_search_select", { target_tool: active.getAttribute("href") });
+        window.location.href = active.href;
+      } else if (event.key === "Escape") {
+        const drop = document.getElementById("header-search-panel");
+        if (drop) drop.hidden = true;
+      }
+    });
+  }
+  if (panelSearch) {
+    panelSearch.addEventListener("input", () => filterPanel(panelSearch.value));
+    panelSearch.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return;
+      const first = [...document.querySelectorAll("#all-calc-panel [data-nav-name]")].find((link) => !link.parentElement.hidden);
+      if (!first) return;
+      event.preventDefault();
+      track("nav_search_select", { target_tool: first.getAttribute("href") });
+      window.location.href = first.href;
+    });
+  }
+  document.addEventListener("click", (event) => {
+    const searchLink = event.target.closest("#header-search-results a");
+    if (searchLink) {
+      track("nav_search_select", { target_tool: searchLink.getAttribute("href") });
+      return;
+    }
+    const menuLink = event.target.closest("#all-calc-panel [data-nav-name]");
+    if (menuLink) {
+      const fromSearch = Boolean(panelSearch && panelSearch.value.trim());
+      track(fromSearch ? "nav_search_select" : "nav_menu_select", { target_tool: menuLink.getAttribute("href") });
+      return;
+    }
+    const drop = document.getElementById("header-search-panel");
+    if (drop && !event.target.closest(".header-search")) drop.hidden = true;
+    if (panel && !panel.hidden && !event.target.closest("#all-calc-panel") && !event.target.closest(".all-calc-toggle")) {
+      setMenuOpen(false);
+    }
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    const drop = document.getElementById("header-search-panel");
+    if (drop) drop.hidden = true;
+    if (panel && !panel.hidden) setMenuOpen(false);
+  });
+}
+
+function initChrome() {
+  initNav();
   document.querySelectorAll("[data-tool-search]").forEach((input) => {
     input.addEventListener("input", () => filterTools(input.value));
     input.addEventListener("keydown", (event) => {
       if (event.key !== "Enter") return;
       const live = [...document.querySelectorAll("#search-results a")].filter((link) => !link.closest("[hidden]"));
-      const catalog = [...document.querySelectorAll("#tools-panel [data-tool-name]")].flatMap((node) => {
-        if (node.closest("[hidden]")) return [];
-        const link = node.matches("a") ? node : node.querySelector("a");
-        return link ? [link] : [];
-      });
-      const links = live.length ? live : catalog;
-      if (links.length === 1) {
+      if (live.length === 1) {
         event.preventDefault();
-        window.location.href = links[0].href;
+        window.location.href = live[0].href;
       }
     });
   });
@@ -1127,6 +1295,7 @@ function initChrome() {
       refreshUnitTags();
       document.querySelectorAll("[data-canonical]").forEach(showValue);
       refresh();
+      track("unit_toggle", { unit: "us" });
     });
     metric.addEventListener("click", () => {
       if (unit === "metric") return;
@@ -1135,6 +1304,7 @@ function initChrome() {
       refreshUnitTags();
       document.querySelectorAll("[data-canonical]").forEach(showValue);
       refresh();
+      track("unit_toggle", { unit: "metric" });
     });
   }
 }
@@ -1299,6 +1469,7 @@ function initCalculator() {
       }
       withBusy(copyResult, "Copying…", async () => {
         await copyText(lastSummary);
+        track("copy_summary");
       });
     });
   }
@@ -1306,20 +1477,27 @@ function initCalculator() {
   if (copyLink) {
     copyLink.addEventListener("click", () => withBusy(copyLink, "Copying…", async () => {
       await copyText(pageUrl());
+      track("copy_link");
     }));
   }
   const copyTool = document.getElementById("copy-tool");
   if (copyTool) {
     copyTool.addEventListener("click", () => withBusy(copyTool, "Copying…", async () => {
       await copyText(`${location.origin}${location.pathname}`);
+      track("share_tool");
     }));
   }
   const printButton = document.getElementById("print-page");
   if (printButton) {
     printButton.addEventListener("click", () => withBusy(printButton, "Printing…", () => {
+      track("print_result");
       window.print();
     }));
   }
+  ["share-pinterest", "share-facebook", "share-reddit"].forEach((id) => {
+    const link = document.getElementById(id);
+    if (link) link.addEventListener("click", () => track("share_tool"));
+  });
   const nativeShare = document.getElementById("native-share");
   if (nativeShare) {
     if (navigator.share) {
@@ -1332,6 +1510,7 @@ function initCalculator() {
         }
         try {
           await navigator.share({ title: tool.title, text: lastSummary, url: pageUrl() });
+          track("share_tool");
         } catch (error) {
           if (error && error.name === "AbortError") return;
           throw error;
