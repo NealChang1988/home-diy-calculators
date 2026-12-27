@@ -1181,6 +1181,10 @@ function filterPanel(query) {
   if (empty) empty.hidden = !q || visible > 0;
 }
 
+function desktopNav() {
+  return window.matchMedia("(min-width: 960px)").matches;
+}
+
 function setMenuOpen(open) {
   const toggle = document.querySelector(".all-calc-toggle");
   const panel = document.getElementById("all-calc-panel");
@@ -1247,7 +1251,42 @@ function initNav() {
       window.location.href = first.href;
     });
   }
+  let swallowMenuClick = false;
+  const outsideDesktopMenu = (target) => (
+    desktopNav()
+    && panel
+    && !panel.hidden
+    && target
+    && !target.closest("#all-calc-panel")
+    && !target.closest(".all-calc-toggle")
+  );
+  const swallowOutsideMenuEvent = (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation();
+  };
+  document.addEventListener("pointerdown", (event) => {
+    swallowMenuClick = false;
+    if (!outsideDesktopMenu(event.target)) return;
+    if (event.target.closest(".header-search")) {
+      setMenuOpen(false);
+      return;
+    }
+    swallowMenuClick = true;
+    swallowOutsideMenuEvent(event);
+    setMenuOpen(false);
+  }, true);
   document.addEventListener("click", (event) => {
+    if (swallowMenuClick) {
+      swallowMenuClick = false;
+      swallowOutsideMenuEvent(event);
+      return;
+    }
+    if (outsideDesktopMenu(event.target) && !event.target.closest(".header-search")) {
+      swallowOutsideMenuEvent(event);
+      setMenuOpen(false);
+      return;
+    }
     const searchLink = event.target.closest("#header-search-results a");
     if (searchLink) {
       track("nav_search_select", { target_tool: searchLink.getAttribute("href") });
@@ -1264,7 +1303,7 @@ function initNav() {
     if (panel && !panel.hidden && !event.target.closest("#all-calc-panel") && !event.target.closest(".all-calc-toggle")) {
       setMenuOpen(false);
     }
-  });
+  }, true);
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
     const drop = document.getElementById("header-search-panel");

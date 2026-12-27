@@ -580,6 +580,9 @@ th, td {
   .header-search { display: block; }
   .panel-search { display: none; }
   .all-calc-groups { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  body.home .finder > .field,
+  body.home .finder > #search-live { display: none; }
+  body.home .featured-scroll { margin-top: 0; }
 }
 
 @media (min-width: 960px) {
