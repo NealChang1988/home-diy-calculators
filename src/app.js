@@ -179,6 +179,12 @@ function snapWainscotStock(input) {
   }
 }
 
+function clearTyped(input) {
+  if (!input) return;
+  delete input.dataset.typed;
+  delete input.dataset.typedUnit;
+}
+
 function showValue(input) {
   snapWainscotStock(input);
   if (!input || input.dataset.kind === "select" || input.dataset.kind === "check") return;
@@ -708,6 +714,19 @@ function snapshot() {
         return [field.id, el?.dataset.typed || ""];
       })),
     },
+    typedUnits: {
+      areas: [...document.querySelectorAll("#areas .area")].map((area) => {
+        const record = {};
+        area.querySelectorAll("[data-part]").forEach((input) => {
+          if (input.dataset.typedUnit) record[input.dataset.part] = input.dataset.typedUnit;
+        });
+        return record;
+      }),
+      fields: Object.fromEntries(tool.fields.map((field) => {
+        const el = document.getElementById(field.id);
+        return [field.id, el?.dataset.typedUnit || ""];
+      })),
+    },
     boxes: [...document.querySelectorAll("#boxes .repeat")].map((row) => ({
       length: row.querySelector("[data-part='length']").dataset.canonical || "",
       width: row.querySelector("[data-part='width']").dataset.canonical || "",
@@ -813,6 +832,7 @@ function applyField(field, value) {
     el.dataset.canonical = String(value);
     return;
   }
+  clearTyped(el);
   if (value === "" || value == null) {
     el.value = "";
     delete el.dataset.canonical;
@@ -1347,26 +1367,29 @@ function clearDimensions() {
 }
 
 function restoreTyped(saved) {
-  if (!saved?.typed || saved.unit !== unit) return;
+  if (!saved?.typed) return;
   document.querySelectorAll("#areas .area").forEach((area, index) => {
     const typed = saved.typed.areas?.[index];
+    const typedUnits = saved.typedUnits?.areas?.[index];
     const canon = saved.areas?.[index];
     if (!typed || !canon) return;
     for (const [part, text] of Object.entries(typed)) {
       const input = area.querySelector(`[data-part='${part}']`);
-      if (!input || !text) continue;
+      const typedUnit = typedUnits?.[part];
+      if (!input || !text || typedUnit !== unit) continue;
       if (String(input.dataset.canonical ?? "") !== String(canon[part] ?? "")) continue;
       input.dataset.typed = text;
-      input.dataset.typedUnit = saved.unit;
+      input.dataset.typedUnit = typedUnit;
       input.value = text;
     }
   });
   for (const [id, text] of Object.entries(saved.typed.fields || {})) {
     const input = document.getElementById(id);
-    if (!input || !text) continue;
+    const typedUnit = saved.typedUnits?.fields?.[id];
+    if (!input || !text || typedUnit !== unit) continue;
     if (String(input.dataset.canonical ?? "") !== String(saved.fields?.[id] ?? "")) continue;
     input.dataset.typed = text;
-    input.dataset.typedUnit = saved.unit;
+    input.dataset.typedUnit = typedUnit;
     input.value = text;
   }
 }
@@ -1450,10 +1473,17 @@ function initCalculator() {
   const reset = document.getElementById("reset");
   if (reset) {
     reset.addEventListener("click", () => withBusy(reset, "Resetting…", () => {
+      const active = document.activeElement;
+      if (active && typeof active.blur === "function" && active.closest("#calculator")) active.blur();
       cleared = false;
       suppressErrors = false;
       storageRemove(toolKey(tool.id));
       applySnapshot(defaultSnapshot());
+      document.querySelectorAll("#calculator input[data-kind], #calculator select[data-kind]").forEach((input) => {
+        if (input.dataset.kind === "select" || input.dataset.kind === "check") return;
+        clearTyped(input);
+        showValue(input);
+      });
       refresh();
     }));
   }
