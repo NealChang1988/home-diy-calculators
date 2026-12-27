@@ -92,23 +92,106 @@ function featuredHtml() {
   return `<div class="featured-scroll"><div class="featured">${links}</div><span class="more-hint" aria-hidden="true">›</span></div>`;
 }
 
-function headerHtml({ home, calculator }) {
+function navCatalogHtml(currentPath) {
+  return GROUPS.map((group) => {
+    const items = TOOLS.filter((item) => item.group === group.id);
+    const links = items.map((item) => {
+      const current = item.path === currentPath ? ' aria-current="page"' : "";
+      return `<li><a href="${item.path}" data-nav-tool="${esc(item.id)}" data-nav-name="${esc(item.name)}" data-nav-group="${esc(group.name)}" data-keywords="${esc(item.keywords)}" data-blurb="${esc(item.blurb)}"${current}>${esc(item.name)}</a></li>`;
+    }).join("");
+    return `<section class="nav-group"><h2>${esc(group.name)}</h2><ul>${links}</ul></section>`;
+  }).join("");
+}
+
+function headerHtml({ calculator, currentPath }) {
   const units = calculator ? `<div class="unit-switch" role="group" aria-label="Units">
       <button type="button" id="unit-us" aria-pressed="true">US units</button>
       <button type="button" id="unit-metric" aria-pressed="false">Metric</button>
     </div>` : "";
-  const menu = home ? "" : `<button type="button" class="tools-toggle secondary" aria-expanded="false" aria-controls="tools-panel">Tools</button>
-    <div id="tools-panel" hidden>
-      <label class="field" for="menu-search"><span class="name">Search calculators</span>
-        <input id="menu-search" data-tool-search type="search" placeholder="Search calculators">
-      </label>
-      ${catalogHtml("all")}
-    </div>`;
   return `<header class="site-header">
     <a class="wordmark" href="/">Home DIY Calculators</a>
+    <div class="header-search">
+      <label class="visually-hidden" for="header-search">Search calculators</label>
+      <input id="header-search" data-nav-search type="search" placeholder="Search calculators" autocomplete="off" enterkeyhint="search">
+      <div id="header-search-panel" class="search-drop" hidden>
+        <ul id="header-search-results" role="listbox"></ul>
+        <p id="header-search-empty" hidden>No matching calculator</p>
+      </div>
+    </div>
+    <button type="button" class="all-calc-toggle secondary" aria-expanded="false" aria-controls="all-calc-panel">All calculators <span class="caret" aria-hidden="true">▾</span></button>
     ${units}
-    ${menu}
-  </header>`;
+  </header>
+  <div id="all-calc-panel" class="all-calc-panel" hidden>
+    <div class="panel-search">
+      <label class="visually-hidden" for="panel-search">Search calculators</label>
+      <input id="panel-search" data-nav-search type="search" placeholder="Search calculators" autocomplete="off" enterkeyhint="search">
+      <p id="panel-search-empty" hidden>No matching calculator</p>
+    </div>
+    <nav class="all-calc-groups" aria-label="All calculators">${navCatalogHtml(currentPath)}</nav>
+  </div>`;
+}
+
+function jsonLdScript(data) {
+  return `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>`;
+}
+
+function breadcrumbLd(origin, items) {
+  return {
+    "@type": "BreadcrumbList",
+    itemListElement: items.map((item, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      name: item.name,
+      item: `${origin}${item.path}`,
+    })),
+  };
+}
+
+function toolJsonLd(tool, origin) {
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebApplication",
+        name: tool.name,
+        url: `${origin}${tool.path}`,
+        description: tool.description,
+        applicationCategory: "UtilitiesApplication",
+        operatingSystem: "Any",
+        offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+      },
+      breadcrumbLd(origin, [
+        { name: "Home", path: "/" },
+        { name: tool.name, path: tool.path },
+      ]),
+      {
+        "@type": "FAQPage",
+        mainEntity: tool.faqs.map((item) => ({
+          "@type": "Question",
+          name: item.q,
+          acceptedAnswer: { "@type": "Answer", text: item.a },
+        })),
+      },
+    ],
+  };
+}
+
+function pageJsonLd(origin, name, path, description) {
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        name,
+        url: `${origin}${path}`,
+        description,
+      },
+      breadcrumbLd(origin, [
+        { name: "Home", path: "/" },
+        { name, path },
+      ]),
+    ],
+  };
 }
 
 function footerHtml() {
@@ -407,9 +490,10 @@ function calculatorHtml(tool, result) {
 }
 
 function documentHtml({
-  title, description, canonical, body, toolId, ogImage, noindex, home,
+  title, description, canonical, body, toolId, ogImage, noindex, home, jsonLd,
 }) {
   const robots = noindex ? `<meta name="robots" content="noindex">` : "";
+  const structured = jsonLd ? jsonLdScript(jsonLd) : "";
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -431,6 +515,8 @@ function documentHtml({
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="theme-color" content="#8c3a2f">
   <link rel="stylesheet" href="/styles.css">
+  ${structured}
+  <script src="/analytics.js"></script>
 </head>
 <body${toolId ? ` data-tool="${esc(toolId)}"` : ""}${home ? ' class="home"' : ""}>
   <div class="wrap">
@@ -442,8 +528,8 @@ function documentHtml({
 `;
 }
 
-function infoPage({ title, description, purpose, sections }) {
-  return `${headerHtml({ home: false, calculator: false })}
+function infoPage({ title, description, purpose, sections, currentPath }) {
+  return `${headerHtml({ calculator: false, currentPath })}
     <main>
       <h1>${esc(title)}</h1>
       <p class="purpose">${esc(purpose)}</p>
@@ -453,7 +539,7 @@ function infoPage({ title, description, purpose, sections }) {
     ${footerHtml()}`;
 }
 
-const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'";
+const CSP = "default-src 'self'; script-src 'self' https://www.googletagmanager.com https://static.cloudflareinsights.com; style-src 'self'; img-src 'self' data: https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://www.google.com; font-src 'self'; connect-src 'self' https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://www.google.com https://cloudflareinsights.com; form-action 'none'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'";
 
 export async function buildSite({ outDir = path.join(root, "dist"), siteUrl, noindex } = {}) {
   const explicit = siteUrl || process.env.SITE_URL;
@@ -469,7 +555,7 @@ export async function buildSite({ outDir = path.join(root, "dist"), siteUrl, noi
     const home = tool.id === "paver";
     const finder = home ? `<div class="finder"><label class="field" for="tool-search"><span class="name">Search calculators</span><input id="tool-search" data-tool-search type="search" placeholder="Search calculators"></label><div id="search-live" hidden><ul id="search-results"></ul><p id="search-count" aria-live="polite"></p><p id="search-empty" hidden>No calculators match.</p></div>${featuredHtml()}</div>` : "";
     const catalog = home ? `<h2>All calculators</h2>${catalogHtml("rest")}` : "";
-    const body = `${headerHtml({ home, calculator: true })}
+    const body = `${headerHtml({ calculator: true, currentPath: tool.path })}
       <main>
         ${finder}
         <h1>${esc(tool.name)}</h1>
@@ -489,6 +575,7 @@ export async function buildSite({ outDir = path.join(root, "dist"), siteUrl, noi
       ogImage: `${origin}/og/${tool.id}.png`,
       noindex: blockIndex,
       home,
+      jsonLd: toolJsonLd(tool, origin),
     });
     await writeFile(path.join(outDir, file), html);
     await writeFile(path.join(outDir, "og", `${tool.id}.png`), ogPng(tool.name, tool.blurb, index));
@@ -500,22 +587,26 @@ export async function buildSite({ outDir = path.join(root, "dist"), siteUrl, noi
     canonical: `${origin}/about`,
     ogImage: `${origin}/og/about.png`,
     noindex: blockIndex,
+    jsonLd: pageJsonLd(origin, "About", "/about", "Home DIY Material Calculators estimates how much material to buy. The math runs in your browser."),
     body: infoPage({
       title: "About",
       purpose: "This site estimates how much material to buy for yard and home projects.",
+      currentPath: "/about",
       sections: `<p>Each calculator starts with a filled-in example. Change the measurements and the quantity updates on this device. Prices are whatever you type. The pages do not include store prices.</p><p>The estimates are quantities only: volume, area, pieces, bags, tons, rolls, and board feet.</p>`,
     }),
   });
   const privacy = documentHtml({
     title: "Privacy Policy",
-    description: "Numbers you type stay in your browser. This site may later show third-party ads such as Google AdSense and their cookies.",
+    description: "Numbers you type stay in your browser. This site uses Google Analytics 4 for anonymous visit counts.",
     canonical: `${origin}/privacy`,
     ogImage: `${origin}/og/privacy.png`,
     noindex: blockIndex,
+    jsonLd: pageJsonLd(origin, "Privacy Policy", "/privacy", "Numbers you type stay in your browser. This site uses Google Analytics 4 for anonymous visit counts."),
     body: infoPage({
       title: "Privacy Policy",
       purpose: "Your measurements stay on this device.",
-      sections: `<p>All math runs in the browser. Inputs are not sent to a server, and this site has no account, no form, and no analytics that read what you type.</p><p>The last measurements and the US or metric choice are saved in this browser so you do not have to re-enter them. You can clear that saved copy with Reset to defaults.</p><p>The site may later show third-party ads such as Google AdSense. Those providers may set cookies to serve ads, measure them, and limit how often you see the same ad. That advertising would be separate from the numbers you type into a calculator.</p><p>Questions: <a href="mailto:${EMAIL}">${EMAIL}</a>.</p>`,
+      currentPath: "/privacy",
+      sections: `<p>All math runs in the browser. Inputs are not sent to a server, and this site has no account, no form, and no analytics that read what you type.</p><p>The last measurements and the US or metric choice are saved in this browser so you do not have to re-enter them. You can clear that saved copy with Reset to defaults.</p><p>This site uses Google Analytics 4 for anonymous visit statistics. Ad personalization and Google Signals are turned off. GA4 stores analytics cookies in the browser, such as _ga.</p><p>The site may later show third-party ads such as Google AdSense. Those providers may set cookies to serve ads, measure them, and limit how often you see the same ad. That advertising would be separate from the numbers you type into a calculator.</p><p>Questions: <a href="mailto:${EMAIL}">${EMAIL}</a>.</p>`,
     }),
   });
   await writeFile(path.join(outDir, "about.html"), about);
@@ -529,7 +620,7 @@ export async function buildSite({ outDir = path.join(root, "dist"), siteUrl, noi
     canonical: `${origin}/404.html`,
     ogImage: `${origin}/og/about.png`,
     noindex: true,
-    body: `${headerHtml({ home: false, calculator: false })}
+    body: `${headerHtml({ calculator: false, currentPath: "/404.html" })}
       <main>
         <h1>Page not found</h1>
         <p class="purpose">That address is not a calculator on this site.</p>
@@ -542,6 +633,7 @@ export async function buildSite({ outDir = path.join(root, "dist"), siteUrl, noi
   await writeFile(path.join(outDir, "404.html"), notFound);
 
   await cp(path.join(root, "src", "app.js"), path.join(outDir, "app.js"));
+  await cp(path.join(root, "src", "analytics.js"), path.join(outDir, "analytics.js"));
   await cp(path.join(root, "src", "engines.js"), path.join(outDir, "engines.js"));
   await cp(path.join(root, "src", "calculate.js"), path.join(outDir, "calculate.js"));
   await cp(path.join(root, "src", "catalog.js"), path.join(outDir, "catalog.js"));
@@ -568,8 +660,10 @@ export async function buildSite({ outDir = path.join(root, "dist"), siteUrl, noi
     "/*",
     `  Content-Security-Policy: ${CSP}`,
     "  X-Content-Type-Options: nosniff",
-    "  Referrer-Policy: strict-origin-when-cross-origin",
+    "  X-Frame-Options: DENY",
+    "  Referrer-Policy: strict-origin",
     "  Permissions-Policy: camera=(), microphone=(), geolocation=()",
+    "  Strict-Transport-Security: max-age=31536000; includeSubDomains",
   ];
   if (blockIndex) headerLines.push("  X-Robots-Tag: noindex");
   await writeFile(path.join(outDir, "_headers"), `${headerLines.join("\n")}\n`);
