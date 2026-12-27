@@ -40,7 +40,7 @@ test("every page has All calculators, search, and five open groups", async () =>
     if (TOOLS.some((tool) => tool.path === urlPath)) {
       assert.match(html, /aria-current="page"/, urlPath);
     }
-    assert.match(html, /googletagmanager\.com\/gtag\/js\?id=G-CNM8XWJQTW/, urlPath);
+    assert.equal(html.includes("googletagmanager.com/gtag/js"), false, urlPath);
     assert.match(html, /src="\/analytics\.js"/, urlPath);
     const inlineScripts = [...html.matchAll(/<script(?![^>]*\bsrc=)([^>]*)>([\s\S]*?)<\/script>/g)];
     for (const match of inlineScripts) {
@@ -66,6 +66,9 @@ test("every page has All calculators, search, and five open groups", async () =>
 
   const analytics = await readFile(path.join(outDir, "analytics.js"), "utf8");
   assert.match(analytics, /G-CNM8XWJQTW/);
+  assert.match(analytics, /googletagmanager\.com\/gtag\/js\?id=/);
+  assert.match(analytics, /DOMContentLoaded/);
+  assert.match(analytics, /setTimeout\(startAnalytics, 0\)/);
   assert.match(analytics, /gtag\("consent", "default"/);
   assert.match(analytics, /ad_storage: "denied"/);
   assert.match(analytics, /ad_user_data: "denied"/);
@@ -74,9 +77,10 @@ test("every page has All calculators, search, and five open groups", async () =>
   assert.match(analytics, /allow_google_signals", false/);
   assert.match(analytics, /allow_ad_personalization_signals", false/);
   assert.match(analytics, /send_page_view: false/);
+  assert.match(analytics, /gtag\("set", "send_page_view", false\)/);
   assert.match(analytics, /page_location/);
   assert.match(analytics, /url\.origin \+ url\.pathname/);
-  assert.match(analytics, /gtag\("set", "page_location", cleanLocation\)/);
+  assert.match(analytics, /gtag\("set", "page_location"/);
   assert.match(analytics, /site_language: "en"/);
   assert.equal(/\blanguage\s*:/.test(analytics), false);
   for (const eventName of ["tool_calculate", "unit_toggle", "copy_summary", "copy_link", "print_result", "share_tool", "nav_search_select", "nav_menu_select"]) {

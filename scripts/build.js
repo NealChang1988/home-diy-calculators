@@ -516,7 +516,6 @@ function documentHtml({
   <meta name="theme-color" content="#8c3a2f">
   <link rel="stylesheet" href="/styles.css">
   ${structured}
-  <script async src="https://www.googletagmanager.com/gtag/js?id=G-CNM8XWJQTW"></script>
   <script src="/analytics.js"></script>
 </head>
 <body${toolId ? ` data-tool="${esc(toolId)}"` : ""}${home ? ' class="home"' : ""}>
