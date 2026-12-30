@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -14,6 +14,31 @@ const PAGES = [
 
 function jsonLdBlocks(html) {
   return [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((match) => JSON.parse(match[1]));
+}
+
+function collectJsonLdTypes(node, types = []) {
+  if (Array.isArray(node)) {
+    for (const item of node) collectJsonLdTypes(item, types);
+    return types;
+  }
+  if (node && typeof node === "object") {
+    const type = node["@type"];
+    if (Array.isArray(type)) types.push(...type);
+    else if (typeof type === "string") types.push(type);
+    for (const value of Object.values(node)) collectJsonLdTypes(value, types);
+  }
+  return types;
+}
+
+async function htmlFiles(dir) {
+  const entries = await readdir(dir, { withFileTypes: true });
+  const files = [];
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) files.push(...await htmlFiles(full));
+    else if (entry.name.endsWith(".html")) files.push(full);
+  }
+  return files;
 }
 
 test("every page has All calculators, search, and five open groups", async () => {
@@ -56,11 +81,11 @@ test("every page has All calculators, search, and five open groups", async () =>
       assert.ok(types.includes("WebPage"), urlPath);
     } else {
       assert.ok(types.includes("WebApplication"), urlPath);
-      assert.ok(types.includes("FAQPage"), urlPath);
+      assert.equal(types.includes("FAQPage"), false, urlPath);
+      assert.equal(types.includes("HowTo"), false, urlPath);
       const tool = TOOLS.find((item) => item.path === urlPath);
-      const faq = graph.find((node) => node["@type"] === "FAQPage");
-      assert.equal(faq.mainEntity.length, tool.faqs.length, urlPath);
-      assert.equal(faq.mainEntity[0].name, tool.faqs[0].q, urlPath);
+      assert.match(html, /<section class="faq"><h2>Common questions<\/h2>/, urlPath);
+      assert.ok(html.includes(`<h3>${tool.faqs[0].q.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")}</h3>`), urlPath);
     }
   }
 
@@ -103,4 +128,36 @@ test("every page has All calculators, search, and five open groups", async () =>
   assert.match(privacy, /_ga/);
   assert.equal(/completely (does not|do not) use (any )?cookies/i.test(privacy), false);
   assert.match(privacy, /anonymous visit statistics/);
+});
+
+test("built HTML has no FAQPage or HowTo JSON-LD and keeps WebApplication JSON-LD", async () => {
+  const outDir = await mkdtemp(path.join(tmpdir(), "diy-jsonld-"));
+  await buildSite({ outDir, siteUrl: "https://calc.example" });
+  const files = await htmlFiles(outDir);
+  assert.ok(files.length >= PAGES.length, `expected built HTML pages, got ${files.length}`);
+
+  for (const file of files) {
+    const html = await readFile(file, "utf8");
+    const rel = path.relative(outDir, file);
+    const blocks = jsonLdBlocks(html);
+    for (const block of blocks) {
+      const types = collectJsonLdTypes(block);
+      assert.equal(types.includes("FAQPage"), false, rel);
+      assert.equal(types.includes("HowTo"), false, rel);
+    }
+    for (const match of html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) {
+      assert.equal(match[1].includes("FAQPage"), false, rel);
+      assert.equal(match[1].includes("HowTo"), false, rel);
+    }
+  }
+
+  for (const tool of TOOLS) {
+    const file = tool.path === "/" ? "index.html" : `${tool.path.slice(1)}index.html`;
+    const html = await readFile(path.join(outDir, file), "utf8");
+    const types = jsonLdBlocks(html).flatMap((block) => collectJsonLdTypes(block));
+    assert.ok(types.includes("WebApplication"), tool.path);
+    assert.ok(types.includes("BreadcrumbList"), tool.path);
+    assert.match(html, /<section class="faq"><h2>Common questions<\/h2>/, tool.path);
+    assert.ok(html.includes(tool.faqs[0].q) || html.includes(tool.faqs[0].q.replace(/&/g, "&amp;")), tool.path);
+  }
 });
