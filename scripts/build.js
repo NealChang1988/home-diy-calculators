@@ -164,14 +164,6 @@ function toolJsonLd(tool, origin) {
         { name: "Home", path: "/" },
         { name: tool.name, path: tool.path },
       ]),
-      {
-        "@type": "FAQPage",
-        mainEntity: tool.faqs.map((item) => ({
-          "@type": "Question",
-          name: item.q,
-          acceptedAnswer: { "@type": "Answer", text: item.a },
-        })),
-      },
     ],
   };
 }
