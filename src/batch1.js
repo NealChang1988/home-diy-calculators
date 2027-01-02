@@ -200,8 +200,8 @@ export function runAsphalt(input) {
     lines.push({ label: "US short tons", value: `${formatFixed(vol.shortTons, 2)} US short tons (US order unit)` });
   }
   const formula = unit === "metric"
-    ? `Area × compacted thickness = volume. Weight = volume × ${formatTrim(density * LB_FT3_TO_KG_M3, 1)} kg/m³. Metric tonnes use 1,000 kg. US short tons are labeled as a US order unit.`
-    : `Area × compacted thickness ÷ 12 = cubic feet. Cubic yards = cubic feet ÷ 27. Pounds = cubic feet × ${formatTrim(density, 2)} lb/cu ft. US short tons = pounds ÷ 2,000. Metric tonnes = pounds × 0.45359237 ÷ 1,000.`;
+    ? `${formatTrim(vol.areaFt2 * FT_TO_M * FT_TO_M, 2)} m² × ${formatTrim(thickness * 2.54, 2)} cm = ${formatTrim(vol.ft3 * L_PER_FT3 / 1000, 3)} m³. Weight = that volume × ${formatTrim(density * LB_FT3_TO_KG_M3, 1)} kg/m³ = ${formatTrim(vol.pounds * KG_PER_LB, 1)} kg = ${formatFixed(vol.metricTonnes, 2)} metric tonnes.`
+    : `${formatTrim(vol.areaFt2, 2)} sq ft × ${formatTrim(thickness, 2)} in ÷ 12 = ${formatTrim(vol.ft3, 3)} cu ft. ${formatTrim(vol.ft3, 3)} ÷ 27 = ${formatFixed(vol.yd3, 3)} cu yd. ${formatTrim(vol.ft3, 3)} × ${formatTrim(density, 2)} = ${formatTrim(vol.pounds, 0)} lb. ${formatTrim(vol.pounds, 0)} ÷ 2,000 = ${formatFixed(vol.shortTons, 2)} US short tons.`;
   return finish(lines, formula, { vol, materialNote: MATERIAL_NOTE });
 }
 
@@ -230,6 +230,8 @@ export function runRoofPitch(input) {
     }
     if (runFt == null || !Number.isFinite(runFt) || !(runFt > 0)) {
       pushError(errors, input.useSpan ? "span" : "run", "Enter a run greater than 0. A run of 0 cannot make a slope.");
+    } else if (runFt > 1000000) {
+      pushError(errors, input.useSpan ? "span" : "run", "Enter a run of 1,000,000 ft or less.");
     }
   } else if (mode === "angle") {
     const angle = input.angleDeg;
@@ -240,6 +242,8 @@ export function runRoofPitch(input) {
     }
     if (runFt == null || !Number.isFinite(runFt) || !(runFt > 0)) {
       pushError(errors, input.useSpan ? "span" : "run", "Enter a run greater than 0. A run of 0 cannot make a slope.");
+    } else if (runFt > 1000000) {
+      pushError(errors, input.useSpan ? "span" : "run", "Enter a run of 1,000,000 ft or less.");
     }
     if (!errors.length) riseFt = Math.tan(angle * Math.PI / 180) * runFt;
   } else if (mode === "percent") {
@@ -249,6 +253,8 @@ export function runRoofPitch(input) {
     }
     if (runFt == null || !Number.isFinite(runFt) || !(runFt > 0)) {
       pushError(errors, input.useSpan ? "span" : "run", "Enter a run greater than 0. A run of 0 cannot make a slope.");
+    } else if (runFt > 1000000) {
+      pushError(errors, input.useSpan ? "span" : "run", "Enter a run of 1,000,000 ft or less.");
     }
     if (!errors.length) riseFt = (percent / 100) * runFt;
   } else if (mode === "ratio") {
@@ -262,6 +268,8 @@ export function runRoofPitch(input) {
     }
     if (runFt == null || !Number.isFinite(runFt) || !(runFt > 0)) {
       pushError(errors, input.useSpan ? "span" : "run", "Enter a run greater than 0. A run of 0 cannot make a slope.");
+    } else if (runFt > 1000000) {
+      pushError(errors, input.useSpan ? "span" : "run", "Enter a run of 1,000,000 ft or less.");
     }
     if (!errors.length) riseFt = (ratioRise / ratioRun) * runFt;
   } else {
@@ -291,8 +299,8 @@ export function runRoofPitch(input) {
     lines.push({ label: "Rise per 100 run", value: `${formatFixed(pitch.percent, 2)} cm per 100 cm` });
   }
   const formula = unit === "metric"
-    ? "Pitch per 12 = rise ÷ run × 12. Percent grade = rise ÷ run × 100. Angle = arctangent of rise ÷ run. Slope length = √(rise² + run²). Rise per 100 run uses the same percent grade."
-    : "Pitch per 12 = rise ÷ run × 12. Percent grade = rise ÷ run × 100. Angle = arctangent of rise ÷ run. Slope length = √(rise² + run²).";
+    ? `Pitch per 12 = ${formatTrim(riseFt * FT_TO_M, 4)} ÷ ${formatTrim(runFt * FT_TO_M, 4)} × 12 = ${pitchLabel}. Percent grade = ${formatFixed(pitch.percent, 2)}%. Angle = ${formatFixed(pitch.angle, 2)}°. Slope length = ${slopeWork}. Rise per 100 run = ${formatFixed(pitch.percent, 2)}.`
+    : `Pitch per 12 = ${formatTrim(riseFt, 3)} ÷ ${formatTrim(runFt, 3)} × 12 = ${pitchLabel}. Percent grade = ${formatFixed(pitch.percent, 2)}%. Angle = ${formatFixed(pitch.angle, 2)}°. Slope length = ${slopeWork}.`;
   return finish(lines, formula, {
     pitch,
     pitchNote: PITCH_NOTE,
@@ -306,17 +314,46 @@ function roofDiagram(pitch, unit) {
   const slope = unit === "metric" ? pitch.slopeFt * FT_TO_M : pitch.slopeFt;
   const u = unit === "metric" ? "m" : "ft";
   const max = Math.max(run, rise, 0.001);
-  const scale = 220 / max;
-  const x0 = 48;
-  const y0 = 200;
+  const scale = 180 / max;
+  const x0 = 56;
+  const y0 = 210;
   const x1 = x0 + run * scale;
   const y1 = y0 - rise * scale;
-  return `<svg class="pitch-svg" role="img" aria-label="Right triangle of rise, run, and slope length." viewBox="0 0 360 240" width="360" height="240">
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const len = Math.hypot(dx, dy) || 1;
+  let nx = -dy / len;
+  let ny = dx / len;
+  const mx = (x0 + x1) / 2;
+  const my = (y0 + y1) / 2;
+  if (nx * (x1 - mx) + ny * (y0 - my) > 0) {
+    nx = -nx;
+    ny = -ny;
+  }
+  const slopeLabel = `slope ${formatTrim(slope, 2)} ${u}`;
+  const textW = slopeLabel.length * 7.4;
+  const textH = 16;
+  let offset = 22;
+  let lx = mx;
+  let ly = my;
+  for (let step = 0; step < 12; step += 1) {
+    lx = mx + nx * offset;
+    ly = my + ny * offset;
+    const left = lx - textW / 2;
+    const right = lx + textW / 2;
+    const top = ly - textH;
+    const bottom = ly + 4;
+    const corners = [[left, top], [right, top], [left, bottom], [right, bottom], [lx, ly]];
+    const clear = corners.every(([px, py]) => ((px - x0) * nx + (py - y0) * ny) >= 10);
+    if (clear && left > 8 && top > 8) break;
+    offset += 6;
+  }
+  return `<svg class="pitch-svg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Right triangle of rise, run, and slope length." viewBox="0 0 420 270" width="420" height="270">
     <title>Rise, run, and slope length</title>
     <polygon points="${x0},${y0} ${x1},${y0} ${x1},${y1}" fill="#fffdf8" stroke="#8c3a2f" stroke-width="3"/>
-    <text x="${(x0 + x1) / 2}" y="${y0 + 22}" text-anchor="middle" font-size="14" fill="#241c18">run ${formatTrim(run, 2)} ${u}</text>
-    <text x="${x1 + 10}" y="${(y0 + y1) / 2}" font-size="14" fill="#241c18">rise ${formatTrim(rise, 2)} ${u}</text>
-    <text x="${(x0 + x1) / 2 - 8}" y="${(y0 + y1) / 2 - 10}" text-anchor="middle" font-size="14" fill="#8a5a12">slope ${formatTrim(slope, 2)} ${u}</text>
+    <text x="${(x0 + x1) / 2}" y="${y0 + 24}" text-anchor="middle" font-size="14" fill="#241c18">run ${formatTrim(run, 2)} ${u}</text>
+    <text x="${x1 + 12}" y="${(y0 + y1) / 2}" font-size="14" fill="#241c18">rise ${formatTrim(rise, 2)} ${u}</text>
+    <text x="${lx}" y="${ly}" text-anchor="middle" font-size="14" fill="#8a5a12">${slopeLabel}</text>
   </svg>`;
 }
 
@@ -358,8 +395,8 @@ export function runConcreteBlock(input) {
     { label: "Courses", value: formatInt(courses) },
   ];
   const formula = unit === "metric"
-    ? "Net area = wall length × wall height − openings. Blocks = net area ÷ one block face, plus Extra (%), rounded up. Blocks per course = wall length ÷ block length, rounded up. Courses = wall height ÷ block height, rounded up. The nominal face already includes a 10 mm mortar joint per CMHA."
-    : "Net area = wall length × wall height − openings. Blocks = net area ÷ one block face, plus Extra (%), rounded up. Blocks per course = wall length ÷ block length, rounded up. Courses = wall height ÷ block height, rounded up. The nominal 16 × 8 in face already includes a 3/8 in mortar joint per CMHA.";
+    ? `${formatTrim(length * FT_TO_M, 3)} m × ${formatTrim(height * FT_TO_M, 3)} m = ${formatTrim(wallFt2 * FT_TO_M * FT_TO_M, 2)} m². Openings ${formatTrim(openingFt2 * FT_TO_M * FT_TO_M, 2)} m² leave ${formatTrim(net * FT_TO_M * FT_TO_M, 2)} m². ${formatTrim(net * FT_TO_M * FT_TO_M, 2)} ÷ ${formatTrim(face * FT_TO_M * FT_TO_M, 3)} = ${formatTrim(raw, 2)}, plus ${formatTrim(waste, 2)}% = ${formatInt(blocks)} blocks.`
+    : `${formatTrim(length, 2)} × ${formatTrim(height, 2)} = ${formatTrim(wallFt2, 2)} sq ft. ${formatTrim(wallFt2, 2)} − ${formatTrim(openingFt2, 2)} = ${formatTrim(net, 2)} sq ft. ${formatTrim(net, 2)} ÷ ${formatTrim(face, 3)} = ${formatTrim(raw, 2)}, plus ${formatTrim(waste, 2)}% = ${formatInt(blocks)} blocks.`;
   return finish(lines, formula, { materialNote: MATERIAL_NOTE, countNote: COUNT_NOTE, blocks, perCourse, courses });
 }
 
@@ -403,14 +440,14 @@ export function runGalleryWall(input) {
   const center = requirePositive(errors, "center", input.centerIn, "a group-center height");
   const drop = requireNonNeg(errors, "drop", input.dropIn ?? 0, "a hook drop");
   const frames = Array.isArray(input.frames) ? input.frames : [];
-  if (frames.length > MAX_FRAMES) pushError(errors, "frames", "You can place up to 20 frames.");
+  if (frames.length > MAX_FRAMES) pushError(errors, "frames", "Maximum 20 frames. Remove a frame before adding another.");
+  if (cols && rows && cols * rows > MAX_FRAMES) {
+    pushError(errors, "cols", "Maximum 20 frames. Reduce columns or rows so columns × rows is 20 or fewer.");
+  }
   frames.forEach((frame, index) => {
     requirePositive(errors, `frame-${index}-w`, frame.w, "a frame width");
     requirePositive(errors, `frame-${index}-h`, frame.h, "a frame height");
   });
-  if (cols && rows && cols * rows > MAX_FRAMES && !frames.length) {
-    pushError(errors, "cols", "Columns × rows can be at most 20 frames.");
-  }
   if (errors.length) return fail(errors);
   const layout = galleryLayout({
     wallWIn: wallW,
@@ -435,8 +472,8 @@ export function runGalleryWall(input) {
     lines.push({ label: "Warning", value: "One or more frames sit outside the wall. Move or shrink those frames." });
   }
   const formula = unit === "metric"
-    ? "Group width = the column widths plus the gaps. Group height = the row heights plus the gaps. Side margins = (wall width − group width) ÷ 2. Group top = group-center height + group height ÷ 2. Nail height = frame top − hook drop."
-    : "Group width = columns × frame width + (columns − 1) × gap. Group height = rows × frame height + (rows − 1) × gap. Side margins = (wall width − group width) ÷ 2. Group top = group-center height + group height ÷ 2. Nail height = frame top − hook drop.";
+    ? `Group width = ${formatTrim(layout.groupW * 2.54, 2)} cm. Group height = ${formatTrim(layout.groupH * 2.54, 2)} cm. Side margins = (${formatTrim(wallW * 2.54, 2)} − ${formatTrim(layout.groupW * 2.54, 2)}) ÷ 2 = ${formatTrim(layout.left * 2.54, 2)} cm. Group top = ${formatTrim(center * 2.54, 2)} + ${formatTrim(layout.groupH * 2.54, 2)} ÷ 2 = ${formatTrim(layout.groupTop * 2.54, 2)} cm. Nail height = ${formatTrim((layout.placed[0]?.nail ?? 0) * 2.54, 2)} cm.`
+    : `Group width = ${formatTrim(cols, 0)} × frame width + gaps = ${formatTrim(layout.groupW, 2)} in. Group height = ${formatTrim(layout.groupH, 2)} in. Side margins = (${formatTrim(wallW, 2)} − ${formatTrim(layout.groupW, 2)}) ÷ 2 = ${formatTrim(layout.left, 2)} in. Group top = ${formatTrim(center, 2)} + ${formatTrim(layout.groupH, 2)} ÷ 2 = ${formatTrim(layout.groupTop, 2)} in. Nail height = ${formatTrim(layout.placed[0]?.top ?? 0, 2)} − ${formatTrim(drop, 2)} = ${formatTrim(layout.placed[0]?.nail ?? 0, 2)} in.`;
   return finish(lines, formula, {
     layout,
     diagram: galleryDiagram(wallW, wallH, layout, unit),
@@ -453,10 +490,10 @@ function galleryDiagram(wallW, wallH, layout, unit) {
     const x = pad + frame.x * scale;
     const y = pad + (wallH - frame.top) * scale;
     const fill = frame.out ? "#f4d6d0" : "#fffdf8";
-    return `<rect x="${x}" y="${y}" width="${frame.w * scale}" height="${frame.h * scale}" fill="${fill}" stroke="#8c3a2f" stroke-width="2"/>
+    return `<rect data-frame="${index}" x="${x}" y="${y}" width="${frame.w * scale}" height="${frame.h * scale}" fill="${fill}" stroke="#8c3a2f" stroke-width="2"/>
       <text x="${x + 4}" y="${y + 14}" font-size="11" fill="#241c18">${index + 1}</text>`;
   }).join("");
-  return `<svg class="gallery-svg" role="img" aria-label="Gallery wall frame positions." viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">
+  return `<svg class="gallery-svg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Gallery wall frame positions." viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" data-scale="${scale}" data-pad="${pad}" data-wall-h="${wallH}">
     <title>Gallery wall layout</title>
     <rect x="${pad}" y="${pad}" width="${wallW * scale}" height="${wallH * scale}" fill="#f6f1e8" stroke="#241c18" stroke-width="2"/>
     ${frames}
@@ -537,8 +574,8 @@ export function runPondVolume(input) {
     lines.splice(0, 0, { label: "Surface area", value: areaText(parts[0].area, unit) });
   }
   const formula = unit === "metric"
-    ? "Volume = surface area × average depth. Liters = cubic meters × 1,000. This page does not size pumps, filters, or stocking."
-    : "Volume = surface area × average depth. US gallons = cubic feet × 1,728 ÷ 231. Liters = cubic feet × 28.316846592. US gallons are not imperial gallons. This page does not size pumps, filters, or stocking.";
+    ? `${parts.length === 1 ? `${formatTrim(parts[0].area * FT_TO_M * FT_TO_M, 2)} m² × ${formatTrim(parts[0].depth * FT_TO_M, 3)} m = ` : ""}${formatTrim(ft3 * L_PER_FT3 / 1000, 3)} m³ = ${formatFixed(liters, 2)} L.`
+    : `${parts.length === 1 ? `${formatTrim(parts[0].area, 2)} sq ft × ${formatTrim(parts[0].depth, 2)} ft = ` : ""}${formatTrim(ft3, 3)} cu ft. ${formatTrim(ft3, 3)} × 1,728 ÷ 231 = ${formatFixed(gallons, 2)} US gallons. ${formatTrim(ft3, 3)} × 28.316846592 = ${formatFixed(liters, 2)} L.`;
   return finish(lines, formula, { ft3, gallons, liters });
 }
 
@@ -571,8 +608,8 @@ export function runStud(input) {
     { label: "Wall height", value: lengthText(height, unit) },
   ];
   const formula = unit === "metric"
-    ? "Studs = ceiling of wall length ÷ on-center spacing, plus 1, plus any extra corner or opening studs you enter, plus Extra (%), rounded up. Plate boards = wall length × plate layers, plus Extra (%), ÷ board length, rounded up."
-    : "Studs = ceiling of wall length in inches ÷ on-center spacing, plus 1, plus any extra corner or opening studs you enter, plus Extra (%), rounded up. Plate boards = wall length × plate layers, plus Extra (%), ÷ board length, rounded up.";
+    ? `Studs = ceiling of ${formatTrim(length * FT_TO_M, 3)} m ÷ ${formatTrim(spacing * 2.54, 2)} cm spacing, plus 1, plus ${formatTrim(extra, 0)} extra = ${formatInt(baseStuds)}, plus ${formatTrim(waste, 2)}% = ${formatInt(studs)}. Plate boards = ${formatTrim(length * FT_TO_M, 3)} × ${formatTrim(plates, 0)} ÷ ${formatTrim(board * FT_TO_M, 3)} = ${formatInt(boards)}.`
+    : `Studs = ceiling of ${formatTrim(lengthIn, 2)} ÷ ${formatTrim(spacing, 2)} + 1 + ${formatTrim(extra, 0)} = ${formatInt(baseStuds)}, plus ${formatTrim(waste, 2)}% = ${formatInt(studs)}. Plate length = ${formatTrim(length, 2)} × ${formatTrim(plates, 0)} = ${formatTrim(plateFt, 2)} ft. ${formatTrim(plateNeed, 2)} ÷ ${formatTrim(board, 2)} = ${formatInt(boards)} boards.`;
   return finish(lines, formula, { materialNote: MATERIAL_NOTE, countNote: COUNT_NOTE, studs, boards });
 }
 
@@ -704,12 +741,13 @@ export function runCuttingList(input) {
     lines.push({ label: `Sheet ${index + 1} offcuts`, value: off });
   });
   const formula = unit === "metric"
-    ? "Pieces sit in rows. A kerf is removed between neighboring pieces. A new row starts when the next piece does not fit. Sheets are added until every piece is placed. Rotation stays off unless you turn it on."
-    : "Pieces sit in rows. A kerf is removed between neighboring pieces. A new row starts when the next piece does not fit. Sheets are added until every piece is placed. Rotation stays off unless you turn it on, so grain direction stays as entered.";
+    ? `${formatInt(total)} pieces on ${formatTrim(sheetW * 2.54, 2)} × ${formatTrim(sheetH * 2.54, 2)} cm sheets, kerf ${formatTrim(kerf * 2.54, 2)} cm, need ${formatInt(packed.sheets.length)} sheets.`
+    : `${formatInt(total)} pieces on ${formatTrim(sheetW, 2)} × ${formatTrim(sheetH, 2)} in sheets, with a ${formatTrim(kerf, 3)} in kerf, need ${formatInt(packed.sheets.length)} sheets.`;
   return finish(lines, formula, {
     packed,
     blocked,
     diagrams: packed.sheets.map((sheet, index) => cuttingDiagram(sheetW, sheetH, sheet, index, unit)),
+    exportDiagram: cuttingExportSvg(sheetW, sheetH, packed.sheets, unit),
     materialNote: MATERIAL_NOTE,
   });
 }
@@ -725,11 +763,29 @@ function cuttingDiagram(sheetW, sheetH, sheet, index, unit) {
     return `<rect x="${x}" y="${y}" width="${piece.w * scale}" height="${piece.h * scale}" fill="#fffdf8" stroke="#8c3a2f" stroke-width="1.5"/>
       <text x="${x + 3}" y="${y + 12}" font-size="10" fill="#241c18">${pieceIndex + 1}</text>`;
   }).join("");
-  return `<svg class="cut-svg" role="img" aria-label="Sheet ${index + 1} cutting layout." viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">
+  return `<svg class="cut-svg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Sheet ${index + 1} cutting layout." viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">
     <title>Sheet ${index + 1}</title>
     <rect x="${pad}" y="${pad}" width="${sheetW * scale}" height="${sheetH * scale}" fill="#f6f1e8" stroke="#241c18" stroke-width="2"/>
     ${parts}
   </svg>`;
+}
+
+function cuttingExportSvg(sheetW, sheetH, sheets, unit) {
+  const blocks = sheets.map((sheet, index) => {
+    const svg = cuttingDiagram(sheetW, sheetH, sheet, index, unit);
+    const inner = svg.replace(/^<svg[^>]*>/, "").replace(/<\/svg>$/, "");
+    const view = svg.match(/viewBox="0 0 ([^"]+)"/);
+    const [, size] = view || [null, "360 220"];
+    const [w, h] = size.split(" ").map(Number);
+    const y = 28 + index * (h + 36);
+    return `<g transform="translate(0 ${y})"><text x="16" y="-8" font-size="16" fill="#241c18">Sheet ${index + 1}</text>${inner}</g>`;
+  });
+  const first = cuttingDiagram(sheetW, sheetH, sheets[0] || { placed: [] }, 0, unit);
+  const view = first.match(/viewBox="0 0 ([^"]+)"/);
+  const [, size] = view || [null, "360 220"];
+  const [w, h] = size.split(" ").map(Number);
+  const totalH = 28 + sheets.length * (h + 36);
+  return `<svg class="cut-export" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${totalH}" width="${w}" height="${totalH}">${blocks.join("")}</svg>`;
 }
 
 function potVolumeCuIn(group) {
@@ -774,8 +830,11 @@ export function runPottingMix(input) {
   const parts = Array.isArray(input.mix) ? input.mix.filter((part) => part.on !== false) : [];
   const ratioSum = parts.reduce((sum, part) => sum + (Number(part.ratio) || 0), 0);
   if (parts.length && !(ratioSum > 0)) pushError(errors, "mix", "Enter a mix ratio greater than 0, or turn the parts off.");
+  if (existing != null && existing > cuIn + 1e-9) {
+    pushError(errors, "existing", "Existing soil is larger than the pot volume. Enter a smaller deduction.");
+  }
   if (errors.length) return fail(errors);
-  const netIn = Math.max(0, cuIn - existing);
+  const netIn = cuIn - existing;
   const withWaste = netIn * (1 + waste / 100);
   const ft3 = withWaste / CU_IN_PER_FT3;
   const quarts = withWaste / US_DRY_QT_CU_IN;
@@ -800,8 +859,8 @@ export function runPottingMix(input) {
     });
   }
   const formula = unit === "metric"
-    ? "A rectangular planter is length × width × fill depth. A cylinder is π × radius² × fill depth. A tapered pot is π × fill depth ÷ 3 × (R² + R×r + r²). Existing soil is subtracted. Extra (%) is added. Bags = volume ÷ bag size, rounded up. Mix parts split that volume by the pre-mix volume ratio."
-    : "A rectangular planter is length × width × fill depth. A cylinder is π × radius² × fill depth. A tapered pot is π × fill depth ÷ 3 × (R² + R×r + r²). Existing soil is subtracted. Extra (%) is added. Cubic feet = cubic inches ÷ 1,728. US dry quarts = cubic inches ÷ 67.200625. Liters = cubic inches ÷ 61.0237. Bags = cubic feet ÷ bag size, rounded up. Mix parts split that volume by the pre-mix volume ratio.";
+    ? `${formatFixed(cuIn / L_CU_IN, 2)} L − ${formatFixed(existing / L_CU_IN, 2)} L = ${formatFixed(netIn / L_CU_IN, 2)} L, plus ${formatTrim(waste, 2)}% = ${formatFixed(liters, 2)} L. Bags = that volume ÷ the bag size, rounded up = ${formatInt(bags)}.`
+    : `${formatTrim(cuIn, 1)} cu in − ${formatTrim(existing, 1)} = ${formatTrim(netIn, 1)} cu in. ${formatTrim(withWaste, 1)} ÷ 1,728 = ${formatFixed(ft3, 2)} cu ft. ${formatFixed(ft3, 2)} ÷ ${formatTrim(bag, 2)} = ${formatInt(bags)} bags.`;
   return finish(lines, formula, { materialNote: MATERIAL_NOTE, ft3, bags, liters });
 }
 

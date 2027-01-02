@@ -131,9 +131,9 @@ function pondForm() {
       <div class="pair pond-rect">${field("pond-0-length", "Length", "ft", 8).replace('data-field="pond-0-length"', 'data-part="length"')}${field("pond-0-width", "Width", "ft", 6).replace('data-field="pond-0-width"', 'data-part="width"')}</div>
       <div class="pond-circle" hidden>${field("pond-0-diameter", "Diameter", "ft", 8).replace('data-field="pond-0-diameter"', 'data-part="diameter"')}</div>
       <div class="pair pond-oval" hidden>${field("pond-0-major", "Major axis", "ft", 8).replace('data-field="pond-0-major"', 'data-part="major"')}${field("pond-0-minor", "Minor axis", "ft", 6).replace('data-field="pond-0-minor"', 'data-part="minor"')}</div>
-      <label class="check"><input data-part="readings-mode" type="checkbox" checked><span>Use depth readings</span></label>
-      <div class="pond-depth" hidden>${field("pond-0-depth", "Average depth", "ft", 2).replace('data-field="pond-0-depth"', 'data-part="depth"')}</div>
-      <div class="pond-readings">
+      <label class="check"><input data-part="readings-mode" type="checkbox"><span>Use depth readings</span></label>
+      <div class="pond-depth">${field("pond-0-depth", "Average depth", "ft", 2).replace('data-field="pond-0-depth"', 'data-part="depth"')}</div>
+      <div class="pond-readings" hidden>
         ${field("pond-0-reading-0", "Depth reading 1", "ft", 1.5).replace('data-field="pond-0-reading-0"', 'data-part="reading"')}
         ${field("pond-0-reading-1", "Depth reading 2", "ft", 2).replace('data-field="pond-0-reading-1"', 'data-part="reading"')}
         ${field("pond-0-reading-2", "Depth reading 3", "ft", 2.5).replace('data-field="pond-0-reading-2"', 'data-part="reading"')}
@@ -185,7 +185,7 @@ function pottingForm() {
       <input type="hidden" data-part="shape" value="rect">
       <div class="pair pot-rect">${field("pot-0-length", "Length", "in", 20).replace('data-field="pot-0-length"', 'data-part="length"')}${field("pot-0-width", "Width", "in", 10).replace('data-field="pot-0-width"', 'data-part="width"')}</div>
       <div class="pot-cyl" hidden>${field("pot-0-diameter", "Diameter", "in", 12).replace('data-field="pot-0-diameter"', 'data-part="diameter"')}</div>
-      <div class="pair pot-taper" hidden">${field("pot-0-top", "Top diameter", "in", 12).replace('data-field="pot-0-top"', 'data-part="top"')}${field("pot-0-bottom", "Bottom diameter", "in", 8).replace('data-field="pot-0-bottom"', 'data-part="bottom"')}</div>
+      <div class="pair pot-taper" hidden>${field("pot-0-top", "Top diameter", "in", 12).replace('data-field="pot-0-top"', 'data-part="top"')}${field("pot-0-bottom", "Bottom diameter", "in", 8).replace('data-field="pot-0-bottom"', 'data-part="bottom"')}</div>
       ${field("pot-0-depth", "Fill depth", "in", 8).replace('data-field="pot-0-depth"', 'data-part="depth"')}
       ${field("pot-0-qty", "Quantity", "integer", 2).replace('data-field="pot-0-qty"', 'data-part="qty"')}
       <button type="button" class="remove secondary">Remove</button>
@@ -221,7 +221,7 @@ function guideHtml(tool) {
   const faqs = tool.faqs.map((item) => `<h3>${esc(item.q)}</h3><p>${esc(item.a)}</p>`).join("");
   return `<section class="guide" id="before-measure"><h2>Before you measure</h2>${paras(guide.before)}</section>
   <section class="guide" id="formula-settings"><h2>Formula &amp; settings table</h2><div class="table-scroll"><table><thead><tr><th>Setting</th><th>How it is used</th></tr></thead><tbody>${rows}</tbody></table></div></section>
-  <section class="guide" id="worked-example"><h2>Worked hand-calculation example</h2>${paras(guide.example)}</section>
+  <section class="guide" id="worked-example"><h2>Worked hand-calculation example</h2><p><strong>Before:</strong> ${esc(tool.before)}</p><p><strong>After:</strong> ${esc(tool.after)}</p>${paras(guide.example)}</section>
   <section class="guide" id="how-result"><h2>How to use the result</h2>${paras(guide.how)}</section>
   <section class="guide" id="common-mistakes"><h2>Common mistakes</h2>${paras(guide.mistakes)}${paras(guide.extra)}</section>
   <section class="faq"><h2>Common questions</h2>${faqs}</section>`;
@@ -262,7 +262,7 @@ export function batch1CalculatorHtml(tool, result) {
           <h3 class="action-title">Take it with you</h3>
           <div class="action-row take-row">
             <button type="button" id="copy-result">Copy shopping list</button>
-            <button type="button" id="download-png" class="secondary">Download PNG</button>
+            ${tool.id === "roof-pitch" || tool.id === "gallery-wall" || tool.id === "cutting-list" ? `<button type="button" id="download-png" class="secondary">Download PNG</button>` : ""}
             <button type="button" id="download-csv" class="secondary">Download CSV</button>
             <button type="button" id="print-page" class="secondary">Print</button>
             <button type="button" id="native-share" class="secondary" hidden>Send result</button>

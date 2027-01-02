@@ -21,7 +21,7 @@ import { faviconSvg, iconPng, ogPng } from "./png.js";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 export function normalizeSiteUrl(raw) {
-  const value = raw || "http://127.0.0.1:8787";
+  const value = raw || "https://diyhomecalcs.com";
   let url;
   try {
     url = new URL(value);
@@ -536,7 +536,7 @@ const CSP = "default-src 'self'; script-src 'self' https://www.googletagmanager.
 
 export async function buildSite({ outDir = path.join(root, "dist"), siteUrl, noindex } = {}) {
   const explicit = siteUrl || process.env.SITE_URL;
-  if (!explicit) console.warn("SITE_URL is not set. Using http://127.0.0.1:8787 for canonical, sitemap, and og:image URLs.");
+  if (!explicit) console.warn("SITE_URL is not set. Using https://diyhomecalcs.com for canonical, sitemap, and og:image URLs.");
   const origin = normalizeSiteUrl(explicit);
   const blockIndex = noindex ?? noindexRequested();
   await mkdir(outDir, { recursive: true });
@@ -662,7 +662,7 @@ export async function buildSite({ outDir = path.join(root, "dist"), siteUrl, noi
     "  Permissions-Policy: camera=(), microphone=(), geolocation=()",
     "  Strict-Transport-Security: max-age=31536000; includeSubDomains",
   ];
-  if (blockIndex) headerLines.push("  X-Robots-Tag: noindex");
+  if (blockIndex) headerLines.push("  X-Robots-Tag: noindex, nofollow");
   await writeFile(path.join(outDir, "_headers"), `${headerLines.join("\n")}\n`);
   await writeFile(
     path.join(outDir, "robots.txt"),

@@ -1,8 +1,10 @@
 import { evaluate } from "./calculate.js";
 import { defaultFrames } from "./batch1.js";
 import {
+  IN_TO_CM,
   fieldText,
   formatCanonical,
+  formatTrim,
   parseCanonical,
   storeNumber,
   unitLabel,
@@ -19,6 +21,8 @@ export function initBatch1(tool) {
     /* private mode */
   }
   let lastSummary = "";
+  let exportReady = false;
+  let lastExportSvg = "";
   const toolKey = `home-diy:v1:${tool.id}`;
 
   function storageGet(key) {
@@ -250,6 +254,7 @@ export function initBatch1(tool) {
       }
     }
     document.getElementById("formula").textContent = "";
+    setExportReady(false);
   }
 
   function showResult(result) {
@@ -293,11 +298,22 @@ export function initBatch1(tool) {
     if (table) {
       table.replaceChildren();
       if (result.positions) {
-        const rows = result.positions.map((frame, index) => `<tr><td>${index + 1}</td><td>${frame.x.toFixed(2)}</td><td>${frame.top.toFixed(2)}</td><td>${frame.w}</td><td>${frame.h}</td><td>${frame.nail.toFixed(2)}</td></tr>`).join("");
+        const show = (inches) => unit === "metric" ? `${formatTrim(inches * IN_TO_CM, 2)} cm` : `${formatTrim(inches, 2)} in`;
+        const rows = result.positions.map((frame, index) => `<tr><td>${index + 1}</td><td>${show(frame.x)}</td><td>${show(frame.top)}</td><td>${show(frame.w)}</td><td>${show(frame.h)}</td><td>${show(frame.nail)}</td></tr>`).join("");
         table.innerHTML = `<div class="table-scroll"><table><thead><tr><th>Frame</th><th>Left</th><th>Top</th><th>Width</th><th>Height</th><th>Nail</th></tr></thead><tbody>${rows}</tbody></table></div>`;
       }
     }
     lastSummary = [tool.name, result.summary, result.formula, `${location.origin}${location.pathname}`].join("\n");
+    lastExportSvg = result.exportDiagram || result.diagram || "";
+    setExportReady(!result.blocked);
+  }
+
+  function setExportReady(ready) {
+    exportReady = Boolean(ready);
+    ["download-csv", "download-png"].forEach((id) => {
+      const button = document.getElementById(id);
+      if (button) button.disabled = !exportReady;
+    });
   }
 
   function refresh() {
@@ -306,6 +322,7 @@ export function initBatch1(tool) {
     const invalid = [...document.querySelectorAll("#calculator [data-invalid='1']")];
     if (invalid.length) {
       showErrors(invalid.map((input) => ({ field: input.id, message: input.dataset.message || "Check this field." })));
+      lastSummary = "";
       return;
     }
     const result = evaluate(tool.id, readInput());
@@ -405,6 +422,8 @@ export function initBatch1(tool) {
     document.getElementById("result-list").textContent = "Enter your measurements to see the result.";
     document.getElementById("formula").textContent = "";
     document.querySelectorAll("#results .diagram-scroll").forEach((node) => { node.hidden = true; });
+    lastSummary = "";
+    setExportReady(false);
   });
   document.getElementById("copy-result")?.addEventListener("click", async () => {
     if (!lastSummary) return;
@@ -460,24 +479,32 @@ export function initBatch1(tool) {
   }
 
   document.getElementById("download-csv")?.addEventListener("click", () => {
+    if (!exportReady || !lastSummary) return;
     const csv = lastSummary.replace(/\n/g, ",");
     downloadBlob(new Blob([csv], { type: "text/csv" }), `${tool.id}.csv`);
   });
   document.getElementById("download-png")?.addEventListener("click", () => {
-    const svg = document.querySelector("#results svg, #gallery-stage svg");
+    if (!exportReady) return;
+    const svg = lastExportSvg
+      ? new DOMParser().parseFromString(lastExportSvg, "image/svg+xml").documentElement
+      : document.querySelector("#gallery-stage svg, #results svg.live, #results .diagram-scroll:not([hidden]) svg");
     if (!svg) return;
+    if (!svg.getAttribute("xmlns")) svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    const view = (svg.getAttribute("viewBox") || "0 0 420 270").split(/\s+/).map(Number);
+    const width = Math.max(1, view[2] || 420);
+    const height = Math.max(1, view[3] || 270);
     const xml = new XMLSerializer().serializeToString(svg);
     const image = new Image();
     const blob = new Blob([xml], { type: "image/svg+xml" });
     const url = URL.createObjectURL(blob);
     image.onload = () => {
       const canvas = document.createElement("canvas");
-      canvas.width = 800;
-      canvas.height = 500;
+      canvas.width = Math.round(width * 2);
+      canvas.height = Math.round(height * 2);
       const ctx = canvas.getContext("2d");
       ctx.fillStyle = "#f6f1e8";
-      ctx.fillRect(0, 0, 800, 500);
-      ctx.drawImage(image, 20, 20, 760, 460);
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
       canvas.toBlob((png) => {
         if (png) downloadBlob(png, `${tool.id}.png`);
         URL.revokeObjectURL(url);
@@ -553,18 +580,36 @@ export function initBatch1(tool) {
     addFrame();
   });
 
-  function addFrame() {
+  function addFrame(andRefresh = true) {
     const host = document.getElementById("frames");
     if (!host || host.querySelectorAll(".repeat").length >= 20) return;
     const index = host.querySelectorAll(".repeat").length;
+    const width = document.getElementById("frameW")?.dataset.canonical || "16";
+    const height = document.getElementById("frameH")?.dataset.canonical || "20";
     const fieldset = document.createElement("fieldset");
     fieldset.className = "repeat";
     fieldset.innerHTML = `<legend>Frame ${index + 1}</legend>
-      <label class="field"><span class="name">Width (in)</span><input data-part="w" data-kind="in" data-canonical="16" value="16"><span class="field-error"></span></label>
-      <label class="field"><span class="name">Height (in)</span><input data-part="h" data-kind="in" data-canonical="20" value="20"><span class="field-error"></span></label>`;
+      <label class="field"><span class="name">Width <span class="unit-tag" data-unit-kind="in">(in)</span></span><input data-part="w" data-kind="in" data-canonical="${width}" value="${width}"><span class="field-error"></span></label>
+      <label class="field"><span class="name">Height <span class="unit-tag" data-unit-kind="in">(in)</span></span><input data-part="h" data-kind="in" data-canonical="${height}" value="${height}"><span class="field-error"></span></label>`;
     host.append(fieldset);
     bind(fieldset);
-    refresh();
+    if (unit === "metric") fieldset.querySelectorAll("input[data-canonical]").forEach(showValue);
+    if (andRefresh) refresh();
+  }
+
+  function syncGalleryGrid() {
+    if (tool.id !== "gallery-wall") return;
+    const cols = num("cols");
+    const rows = num("rows");
+    if (!cols || !rows || cols * rows > 20) return;
+    const host = document.getElementById("frames");
+    const count = Math.round(cols * rows);
+    while (host.querySelectorAll(".repeat").length > count) host.querySelector(".repeat:last-child").remove();
+    while (host.querySelectorAll(".repeat").length < count) addFrame(false);
+    host.querySelectorAll(".repeat").forEach((row) => {
+      delete row.dataset.x;
+      delete row.dataset.top;
+    });
   }
 
   function wirePond(pond) {
@@ -618,14 +663,55 @@ export function initBatch1(tool) {
   });
 
   if (tool.id === "gallery-wall") {
-    const cols = 3;
-    const rows = 2;
-    for (let i = 0; i < cols * rows; i += 1) addFrame();
+    for (let i = 0; i < 6; i += 1) addFrame(false);
+    ["cols", "rows"].forEach((id) => {
+      document.getElementById(id)?.addEventListener("change", () => {
+        syncGalleryGrid();
+        refresh();
+      });
+      document.getElementById(id)?.addEventListener("input", () => {
+        syncGalleryGrid();
+        refresh();
+      });
+    });
     const stage = document.getElementById("gallery-stage");
+    let drag = null;
     stage?.addEventListener("pointerdown", (event) => {
-      const rect = event.target.closest("rect");
-      if (!rect || !stage.contains(rect)) return;
+      const rect = event.target.closest("rect[data-frame]");
+      const svg = stage.querySelector("svg");
+      if (!rect || !svg) return;
+      const frames = [...document.querySelectorAll("#frames .repeat")];
+      const row = frames[Number(rect.dataset.frame)];
+      if (!row) return;
+      const scale = Number(svg.dataset.scale) || 1;
+      drag = {
+        row,
+        startX: event.clientX,
+        startY: event.clientY,
+        originX: row.dataset.x ? Number(row.dataset.x) : Number(rect.getAttribute("x")),
+        originTop: row.dataset.top ? Number(row.dataset.top) : null,
+        scale,
+        wallH: Number(svg.dataset.wallH) || 96,
+        pad: Number(svg.dataset.pad) || 24,
+        rectY: Number(rect.getAttribute("y")),
+        rectH: Number(rect.getAttribute("height")),
+      };
+      if (drag.originTop == null) drag.originTop = drag.wallH - (drag.rectY - drag.pad) / scale;
+      if (!row.dataset.x) drag.originX = (Number(rect.getAttribute("x")) - drag.pad) / scale;
+      rect.setPointerCapture?.(event.pointerId);
       track("adjust_layout");
+    });
+    window.addEventListener("pointermove", (event) => {
+      if (!drag) return;
+      const dx = (event.clientX - drag.startX) / drag.scale;
+      const dy = (event.clientY - drag.startY) / drag.scale;
+      drag.row.dataset.x = String(drag.originX + dx);
+      drag.row.dataset.top = String(drag.originTop - dy);
+    });
+    window.addEventListener("pointerup", () => {
+      if (!drag) return;
+      drag = null;
+      refresh();
     });
   }
 

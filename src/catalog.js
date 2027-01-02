@@ -960,7 +960,7 @@ export function exampleInput(tool) {
   if (tool.id === "pond-volume") {
     return {
       unit: "us",
-      ponds: [{ shape: "rect", lengthFt: 8, widthFt: 6, depthMode: "readings", readings: [1.5, 2, 2.5], depthFt: 2 }],
+      ponds: [{ shape: "rect", lengthFt: 8, widthFt: 6, depthMode: "direct", depthFt: 2 }],
     };
   }
   if (tool.id === "stud") {

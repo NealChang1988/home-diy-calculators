@@ -176,6 +176,6 @@ test("NOINDEX=1 bakes the noindex meta, robots disallow, and header", async () =
   assert.match(robots, /Disallow: \/\n/);
   assert.equal(robots.includes("Allow: /"), false);
   const headers = await readFile(path.join(outDir, "_headers"), "utf8");
-  assert.match(headers, /X-Robots-Tag: noindex/);
+  assert.match(headers, /X-Robots-Tag: noindex, nofollow/);
   assert.match(headers, /form-action 'none'/);
 });

@@ -14,7 +14,7 @@ npm audit --omit=dev
 SITE_URL=https://example.com npm run build
 ```
 
-If `SITE_URL` is omitted, the build uses `http://127.0.0.1:8787` and prints a warning.
+If `SITE_URL` is omitted, the build uses `https://diyhomecalcs.com` and prints a warning.
 
 Preview build:
 

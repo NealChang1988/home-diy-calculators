@@ -109,6 +109,21 @@ test("batch 1 validation blocks stale output", () => {
     wallWIn: 120, wallHIn: 96, cols: 3, rows: 2, gapIn: 3, centerIn: 60, dropIn: 4,
     frames: Array.from({ length: 21 }, () => ({ w: 16, h: 20 })),
   }).ok, false);
+  const tooMany = evaluate("gallery-wall", {
+    wallWIn: 120, wallHIn: 96, cols: 7, rows: 3, gapIn: 3, centerIn: 60, dropIn: 4,
+    frames: Array.from({ length: 6 }, () => ({ w: 16, h: 20 })),
+  });
+  assert.equal(tooMany.ok, false);
+  assert.match(tooMany.errors[0].message, /Maximum 20 frames/);
+  assert.equal(evaluate("roof-pitch", { mode: "rise-run", riseFt: 6, runFt: 1000001 }).ok, false);
+  assert.match(evaluate("roof-pitch", { mode: "rise-run", riseFt: 6, runFt: 1000001 }).errors[0].message, /1,000,000/);
+  const soil = evaluate("potting-mix", {
+    groups: [{ shape: "rect", lengthIn: 20, widthIn: 10, depthIn: 8, qty: 2 }],
+    existingCuIn: 4000, bagFt3: 1, wastePct: 0,
+    mix: [{ name: "Base mix", ratio: 2, on: true }],
+  });
+  assert.equal(soil.ok, false);
+  assert.match(soil.errors[0].message, /Existing soil is larger/);
 });
 
 test("batch 1 pages keep safety notes, word count, sitemap, and CSP", async () => {
@@ -126,6 +141,9 @@ test("batch 1 pages keep safety notes, word count, sitemap, and CSP", async () =
     assert.match(html, /Before you measure/);
     assert.match(html, /Formula &amp; settings table/);
     assert.match(html, /Worked hand-calculation example/);
+    assert.match(html, /<strong>Before:<\/strong>/);
+    assert.match(html, /<strong>After:<\/strong>/);
+    assert.match(html, /id="formula"[^>]*>[^<]*\d/);
     assert.match(html, /How to use the result/);
     assert.match(html, /Common mistakes/);
     assert.equal(html.includes("<details"), false, tool.path);
@@ -152,4 +170,38 @@ test("batch 1 pages keep safety notes, word count, sitemap, and CSP", async () =
   assert.match(home, /Asphalt Calculator/);
   const driveway = await readFile(path.join(outDir, "gravel-driveway-calculator", "index.html"), "utf8");
   assert.match(driveway, /href="\/asphalt-calculator\/"/);
+  const pot = await readFile(path.join(outDir, "potting-mix-calculator", "index.html"), "utf8");
+  assert.equal(pot.includes('hidden">'), false);
+  assert.match(pot, /class="pair pot-taper" hidden>/);
+  assert.equal(pot.includes('id="download-png"'), false);
+  const asphalt = await readFile(path.join(outDir, "asphalt-calculator", "index.html"), "utf8");
+  assert.equal(asphalt.includes('id="download-png"'), false);
+  const gallery = await readFile(path.join(outDir, "gallery-wall-layout", "index.html"), "utf8");
+  assert.match(gallery, /id="download-png"/);
+  const cut = await readFile(path.join(outDir, "cutting-list-calculator", "index.html"), "utf8");
+  assert.match(cut, /id="download-png"/);
+  const pond = await readFile(path.join(outDir, "pond-volume-calculator", "index.html"), "utf8");
+  assert.match(pond, /Average depth/);
+  assert.equal(pond.includes('data-part="readings-mode" type="checkbox" checked'), false);
+  const roofSvg = await readFile(path.join(outDir, "roof-pitch-calculator", "index.html"), "utf8");
+  assert.match(roofSvg, /slope 13\.42 ft/);
+  const pitch = evaluate("roof-pitch", exampleInput(NEW.find((tool) => tool.id === "roof-pitch")));
+  assert.match(pitch.formula, /6 ÷ 12/);
+  assert.match(pitch.diagram, /slope 13\.42 ft/);
+});
+
+test("plain build defaults to diyhomecalcs.com and never writes loopback URLs", async () => {
+  const outDir = await mkdtemp(path.join(tmpdir(), "diy-default-url-"));
+  const previous = process.env.SITE_URL;
+  delete process.env.SITE_URL;
+  try {
+    await buildSite({ outDir });
+  } finally {
+    if (previous == null) delete process.env.SITE_URL;
+    else process.env.SITE_URL = previous;
+  }
+  const home = await readFile(path.join(outDir, "index.html"), "utf8");
+  assert.match(home, /https:\/\/diyhomecalcs\.com\//);
+  assert.equal(home.includes("127.0.0.1"), false);
+  assert.equal(home.includes("localhost"), false);
 });
