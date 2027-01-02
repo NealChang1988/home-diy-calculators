@@ -249,10 +249,38 @@ test("batch 1 QA regressions for gallery, roof pitch, table, and clear", { timeo
       const angle = document.getElementById("angle");
       angle.value = "30";
       angle.dispatchEvent(new Event("input", { bubbles: true }));
-      return document.getElementById("result-list").innerText;
+      const rise = [...document.querySelectorAll("#result-list .stat")].find((node) => node.querySelector(".stat-label")?.textContent === "Rise");
+      return {
+        result: document.getElementById("result-list").innerText,
+        rise: rise?.querySelector(".stat-value")?.textContent || "",
+        formula: document.getElementById("formula").textContent,
+        diagram: document.querySelector("#results .diagram-scroll.live svg")?.textContent || "",
+      };
     })()`);
-    assert.match(edited, /30\.00°|30°/);
-    assert.equal(edited.includes("6:12"), false);
+    assert.match(edited.result, /30\.00°|30°/);
+    assert.equal(edited.result.includes("6:12"), false);
+    assert.match(edited.rise, /6\.93 ft|6\.928 ft/);
+    assert.notEqual(edited.rise, "6 ft");
+    assert.match(edited.diagram, /rise 6\.93 ft|rise 6\.928 ft/);
+    assert.equal(edited.diagram.includes("rise 6 ft"), false);
+    assert.match(edited.formula, /6\.93 ft|6\.928 ft/);
+    assert.equal(edited.formula.includes("6 ft ÷ 12 ft"), false);
+
+    const pitched = await evaluate(client, `(() => {
+      document.querySelector('[data-mode="ratio"]').click();
+      const rise = document.getElementById("ratioRise");
+      rise.value = "4";
+      rise.dispatchEvent(new Event("input", { bubbles: true }));
+      const riseStat = [...document.querySelectorAll("#result-list .stat")].find((node) => node.querySelector(".stat-label")?.textContent === "Rise");
+      return {
+        rise: riseStat?.querySelector(".stat-value")?.textContent || "",
+        formula: document.getElementById("formula").textContent,
+        diagram: document.querySelector("#results .diagram-scroll.live svg")?.textContent || "",
+      };
+    })()`);
+    assert.equal(pitched.rise, "4 ft");
+    assert.match(pitched.diagram, /rise 4 ft/);
+    assert.match(pitched.formula, /4 ft ÷ 12 ft/);
 
     await goto(client, `${origin}/asphalt-calculator/`, "document.getElementById('thickness')");
     const cleared = await evaluate(client, `(() => {

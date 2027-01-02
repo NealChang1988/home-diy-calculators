@@ -90,6 +90,36 @@ export function initBatch1(tool) {
     return `${input.value.trim()} ${pickedUnit(input)}`;
   }
 
+  function labelFeetInUnit(feet, picked) {
+    const shown = picked === "in" ? feet * 12
+      : picked === "mm" ? feet * 304.8
+      : picked === "cm" ? feet * 30.48
+      : picked === "m" ? feet * 0.3048
+      : feet;
+    return `${formatTrim(shown, 3)} ${picked}`;
+  }
+
+  function recalculatedRiseFt(mode, runFt) {
+    if (!(runFt > 0)) return null;
+    if (mode === "angle") {
+      const angle = num("angle");
+      if (angle == null || angle < 0 || angle >= 90) return null;
+      return Math.tan(angle * Math.PI / 180) * runFt;
+    }
+    if (mode === "percent") {
+      const percent = num("percent");
+      if (percent == null || percent < 0) return null;
+      return (percent / 100) * runFt;
+    }
+    if (mode === "ratio") {
+      const ratioRise = num("ratioRise");
+      const ratioRun = num("ratioRun");
+      if (ratioRise == null || !(ratioRun > 0)) return null;
+      return (ratioRise / ratioRun) * runFt;
+    }
+    return null;
+  }
+
   function showValue(input) {
     if (!input || input.dataset.kind === "select" || input.type === "checkbox") return;
     if (input.dataset.canonical == null || input.dataset.canonical === "") {
@@ -184,6 +214,9 @@ export function initBatch1(tool) {
         input.runFt = heldPitch.runFt;
         input.riseLabel = heldPitch.riseLabel;
         input.runLabel = heldPitch.runLabel;
+      } else if (input.mode !== "rise-run") {
+        const riseFt = recalculatedRiseFt(input.mode, input.runFt);
+        if (riseFt != null) input.riseLabel = labelFeetInUnit(riseFt, pickedUnit(runEl));
       }
     }
     if (tool.id === "concrete-block") {
@@ -381,8 +414,8 @@ export function initBatch1(tool) {
       heldPitch = {
         riseFt: result.pitch.riseFt,
         runFt: result.pitch.runFt,
-        riseLabel: document.getElementById("rise") ? labelFromPicked(document.getElementById("rise")) : "",
-        runLabel: labelFromPicked(document.getElementById(document.getElementById("mode").value === "rise-run" ? "run" : "run-shared")),
+        riseLabel: result.lines.find((line) => line.label === "Rise")?.value || "",
+        runLabel: result.lines.find((line) => line.label === "Run")?.value || "",
       };
     }
     const bare = `${location.origin}${location.pathname}`;
