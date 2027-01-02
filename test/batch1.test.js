@@ -59,6 +59,9 @@ test("batch 1 worked examples match the published numbers", () => {
   assert.equal(lineValue(cut, "Sheets"), "2");
   assert.equal(lineValue(cut, "Pieces on sheet 1"), "6");
   assert.equal(lineValue(cut, "Pieces on sheet 2"), "2");
+  assert.match(cut.formula, /Width: 3 × 30 \+ 2 × 0\.125 = 90\.25 in ≤ 96 in/);
+  assert.match(cut.formula, /Height: 2 × 23 \+ 1 × 0\.125 = 46\.125 in ≤ 48 in/);
+  assert.match(cut.formula, /6 pieces\/sheet → ceil\(8 ÷ 6\) = 2 sheets/);
 
   const pot = evaluate("potting-mix", exampleInput(NEW.find((tool) => tool.id === "potting-mix")));
   assert.equal(lineValue(pot, "Fill volume"), "3,200 cu in");

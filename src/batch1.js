@@ -740,9 +740,15 @@ export function runCuttingList(input) {
     const off = sheet.offcuts.map((item) => `${inchText(item.w, unit)} × ${inchText(item.h, unit)}`).join("; ") || "none";
     lines.push({ label: `Sheet ${index + 1} offcuts`, value: off });
   });
-  const formula = unit === "metric"
-    ? `${formatInt(total)} pieces on ${formatTrim(sheetW * 2.54, 2)} × ${formatTrim(sheetH * 2.54, 2)} cm sheets, kerf ${formatTrim(kerf * 2.54, 2)} cm, need ${formatInt(packed.sheets.length)} sheets.`
-    : `${formatInt(total)} pieces on ${formatTrim(sheetW, 2)} × ${formatTrim(sheetH, 2)} in sheets, with a ${formatTrim(kerf, 3)} in kerf, need ${formatInt(packed.sheets.length)} sheets.`;
+  const formula = cuttingFormula({
+    packed,
+    sheetW,
+    sheetH,
+    kerf,
+    trim,
+    total,
+    unit,
+  });
   return finish(lines, formula, {
     packed,
     blocked,
@@ -750,6 +756,45 @@ export function runCuttingList(input) {
     exportDiagram: cuttingExportSvg(sheetW, sheetH, packed.sheets, unit),
     materialNote: MATERIAL_NOTE,
   });
+}
+
+function cuttingFormula({ packed, sheetW, sheetH, kerf, trim, total, unit }) {
+  const metric = unit === "metric";
+  const u = metric ? "cm" : "in";
+  const n = (inches, dp = 3) => formatTrim(metric ? inches * 2.54 : inches, dp);
+  const sheet = packed.sheets[0];
+  if (!sheet || !sheet.placed.length) {
+    return `${formatInt(total)} pieces need ${formatInt(packed.sheets.length)} sheets.`;
+  }
+  const rows = [];
+  for (const piece of [...sheet.placed].sort((a, b) => a.y - b.y || a.x - b.x)) {
+    const row = rows.find((item) => Math.abs(item.y - piece.y) < 1e-6);
+    if (row) row.pieces.push(piece);
+    else rows.push({ y: piece.y, pieces: [piece] });
+  }
+  const first = rows[0].pieces;
+  const sameW = first.every((piece) => Math.abs(piece.w - first[0].w) < 1e-6);
+  const widthSum = first.reduce((sum, piece) => sum + piece.w, 0) + Math.max(0, first.length - 1) * kerf;
+  const widthExpr = sameW
+    ? `${first.length} × ${n(first[0].w)} + ${Math.max(0, first.length - 1)} × ${n(kerf)}`
+    : `${first.map((piece) => n(piece.w)).join(" + ")}${first.length > 1 ? ` + ${first.length - 1} × ${n(kerf)}` : ""}`;
+  const rowHs = rows.map((row) => Math.max(...row.pieces.map((piece) => piece.h)));
+  const sameH = rowHs.every((height) => Math.abs(height - rowHs[0]) < 1e-6);
+  const heightSum = rowHs.reduce((sum, height) => sum + height, 0) + Math.max(0, rows.length - 1) * kerf;
+  const heightExpr = sameH
+    ? `${rows.length} × ${n(rowHs[0])} + ${Math.max(0, rows.length - 1)} × ${n(kerf)}`
+    : `${rowHs.map((height) => n(height)).join(" + ")}${rows.length > 1 ? ` + ${rows.length - 1} × ${n(kerf)}` : ""}`;
+  const usableW = sheetW - 2 * trim;
+  const usableH = sheetH - 2 * trim;
+  const perSheet = sheet.placed.length;
+  const sheets = packed.sheets.length;
+  const widthLimit = trim > 0
+    ? `${n(widthSum)} ${u} ≤ ${n(usableW)} ${u}`
+    : `${n(widthSum)} ${u} ≤ ${n(sheetW)} ${u}`;
+  const heightLimit = trim > 0
+    ? `${n(heightSum)} ${u} ≤ ${n(usableH)} ${u}`
+    : `${n(heightSum)} ${u} ≤ ${n(sheetH)} ${u}`;
+  return `Width: ${widthExpr} = ${widthLimit}; Height: ${heightExpr} = ${heightLimit} → ${formatInt(perSheet)} pieces/sheet → ceil(${formatInt(total)} ÷ ${formatInt(perSheet)}) = ${formatInt(sheets)} sheets`;
 }
 
 function cuttingDiagram(sheetW, sheetH, sheet, index, unit) {
