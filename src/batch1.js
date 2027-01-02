@@ -794,7 +794,7 @@ function cuttingFormula({ packed, sheetW, sheetH, kerf, trim, total, unit }) {
   const heightLimit = trim > 0
     ? `${n(heightSum)} ${u} ≤ ${n(usableH)} ${u}`
     : `${n(heightSum)} ${u} ≤ ${n(sheetH)} ${u}`;
-  return `Width: ${widthExpr} = ${widthLimit}; Height: ${heightExpr} = ${heightLimit} → ${formatInt(perSheet)} pieces/sheet → ceil(${formatInt(total)} ÷ ${formatInt(perSheet)}) = ${formatInt(sheets)} sheets`;
+  return `Width: ${widthExpr} = ${widthLimit}; Height: ${heightExpr} = ${heightLimit} → ${formatInt(perSheet)} pieces/sheet → ceil(${formatInt(total)} ÷ ${formatInt(perSheet)}) = ${formatInt(sheets)} sheet${sheets === 1 ? "" : "s"}`;
 }
 
 function cuttingDiagram(sheetW, sheetH, sheet, index, unit) {
