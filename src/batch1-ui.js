@@ -71,10 +71,10 @@ function roofForm() {
   <input type="hidden" id="mode" data-field="mode" value="rise-run">
   <div class="pair" data-mode-fields="rise-run">
     <label class="field" for="rise"><span class="name">Rise</span>
-      <span class="unit-pick"><input id="rise" data-field="rise" data-kind="ft" data-canonical="6" value="6" inputmode="decimal"><select id="rise-unit" aria-label="Rise unit"><option value="ft">ft</option><option value="in">in</option></select></span>
+      <span class="unit-pick"><input id="rise" data-field="rise" data-kind="ft" data-canonical="6" value="6" inputmode="decimal"><select id="rise-unit" aria-label="Rise unit"><option value="ft">ft</option><option value="in">in</option><option value="mm">mm</option><option value="cm">cm</option><option value="m">m</option></select></span>
       <span class="field-error"></span></label>
     <label class="field" for="run"><span class="name">Run</span>
-      <span class="unit-pick"><input id="run" data-field="run" data-kind="ft" data-canonical="12" value="12" inputmode="decimal"><select id="run-unit" aria-label="Run unit"><option value="ft">ft</option><option value="in">in</option></select></span>
+      <span class="unit-pick"><input id="run" data-field="run" data-kind="ft" data-canonical="12" value="12" inputmode="decimal"><select id="run-unit" aria-label="Run unit"><option value="ft">ft</option><option value="in">in</option><option value="mm">mm</option><option value="cm">cm</option><option value="m">m</option></select></span>
       <span class="field-error"></span></label>
   </div>
   <div data-mode-fields="angle" hidden>${field("angle", "Angle", "deg", 26.57)}</div>
@@ -85,7 +85,7 @@ function roofForm() {
   </div>
   <div data-mode-fields="angle percent ratio" hidden>
     <label class="field" for="run-shared"><span class="name">Run</span>
-      <span class="unit-pick"><input id="run-shared" data-field="run" data-kind="ft" data-canonical="12" value="12" inputmode="decimal"><select id="run-shared-unit" aria-label="Run unit"><option value="ft">ft</option><option value="in">in</option></select></span>
+      <span class="unit-pick"><input id="run-shared" data-field="run" data-kind="ft" data-canonical="12" value="12" inputmode="decimal"><select id="run-shared-unit" aria-label="Run unit"><option value="ft">ft</option><option value="in">in</option><option value="mm">mm</option><option value="cm">cm</option><option value="m">m</option></select></span>
       <span class="field-error"></span></label>
   </div>
   <label class="check"><input id="use-span" data-field="use-span" type="checkbox"><span>Total span</span></label>

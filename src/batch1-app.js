@@ -6,6 +6,7 @@ import {
   formatCanonical,
   formatTrim,
   parseCanonical,
+  parseLength,
   storeNumber,
   unitLabel,
 } from "./engines.js";
@@ -23,6 +24,8 @@ export function initBatch1(tool) {
   let lastSummary = "";
   let exportReady = false;
   let lastExportSvg = "";
+  let heldPitch = null;
+  let holdExactPitch = false;
   const toolKey = `home-diy:v1:${tool.id}`;
 
   function storageGet(key) {
@@ -58,21 +61,54 @@ export function initBatch1(tool) {
     const runUnit = document.getElementById("run-unit");
     const shared = document.getElementById("run-shared-unit");
     if (riseUnit) {
-      const opts = unit === "metric" ? [["m", "m"], ["cm", "cm"]] : [["ft", "ft"], ["in", "in"]];
+      const opts = [["ft", "ft"], ["in", "in"], ["mm", "mm"], ["cm", "cm"], ["m", "m"]];
       [riseUnit, runUnit, shared].forEach((select) => {
         if (!select) return;
-        const current = select.value;
-        select.innerHTML = opts.map(([value, label]) => `<option value="${value}">${label}</option>`).join("");
-        if ([...select.options].some((option) => option.value === current)) select.value = current;
-        else select.value = opts[0][0];
+        const current = select.value || (unit === "metric" ? "m" : "ft");
+        if (select.options.length !== opts.length) {
+          select.innerHTML = opts.map(([value, label]) => `<option value="${value}">${label}</option>`).join("");
+        }
+        select.value = [...select.options].some((option) => option.value === current) ? current : (unit === "metric" ? "m" : "ft");
       });
     }
+  }
+
+  function pickedUnit(input) {
+    if (!input) return unit === "metric" ? "m" : "ft";
+    const select = document.getElementById(input.id === "rise" ? "rise-unit" : input.id === "run" ? "run-unit" : "run-shared-unit");
+    return select?.value || (unit === "metric" ? "m" : "ft");
+  }
+
+  function feetFromPicked(text, picked) {
+    const parsed = parseLength(text, picked || "ft");
+    if (!parsed.ok) return parsed;
+    return { ok: true, value: storeNumber(parsed.feet) };
+  }
+
+  function labelFromPicked(input) {
+    if (!input || !input.value.trim()) return "";
+    return `${input.value.trim()} ${pickedUnit(input)}`;
   }
 
   function showValue(input) {
     if (!input || input.dataset.kind === "select" || input.type === "checkbox") return;
     if (input.dataset.canonical == null || input.dataset.canonical === "") {
       input.value = "";
+      return;
+    }
+    if (input.id === "rise" || input.id === "run" || input.id === "run-shared") {
+      const picked = pickedUnit(input);
+      if (input.dataset.typed && input.dataset.typedUnit === picked) {
+        input.value = input.dataset.typed;
+        return;
+      }
+      const feet = Number(input.dataset.canonical);
+      const shown = picked === "in" ? feet * 12
+        : picked === "mm" ? feet * 304.8
+        : picked === "cm" ? feet * 30.48
+        : picked === "m" ? feet * 0.3048
+        : feet;
+      input.value = String(storeNumber(shown));
       return;
     }
     input.value = fieldText(input.dataset.typed, input.dataset.typedUnit, unit, input.dataset.canonical, input.dataset.kind);
@@ -91,14 +127,12 @@ export function initBatch1(tool) {
     }
     let kind = input.dataset.kind;
     let parseUnit = unit;
+    let parsed;
     if (input.id === "rise" || input.id === "run" || input.id === "run-shared") {
-      const select = document.getElementById(input.id === "rise" ? "rise-unit" : input.id === "run" ? "run-unit" : "run-shared-unit");
-      const picked = select?.value;
-      if (picked === "in" || picked === "cm") kind = "in";
-      else kind = "ft";
-      parseUnit = picked === "cm" || picked === "m" ? "metric" : "us";
+      parsed = feetFromPicked(text, pickedUnit(input));
+    } else {
+      parsed = parseCanonical(text, kind, parseUnit);
     }
-    const parsed = parseCanonical(text, kind, parseUnit);
     if (!parsed.ok) {
       input.dataset.invalid = "1";
       delete input.dataset.canonical;
@@ -108,7 +142,7 @@ export function initBatch1(tool) {
     input.dataset.invalid = "0";
     input.dataset.canonical = String(storeNumber(parsed.value));
     input.dataset.typed = text;
-    input.dataset.typedUnit = unit;
+    input.dataset.typedUnit = (input.id === "rise" || input.id === "run" || input.id === "run-shared") ? pickedUnit(input) : unit;
     if (error) error.textContent = "";
   }
 
@@ -140,6 +174,17 @@ export function initBatch1(tool) {
       input.percentGrade = num("percent");
       input.ratioRise = num("ratioRise");
       input.ratioRun = num("ratioRun");
+      const riseEl = document.getElementById("rise");
+      const runEl = input.mode === "rise-run" ? document.getElementById("run") : document.getElementById("run-shared");
+      input.riseLabel = labelFromPicked(riseEl);
+      input.runLabel = labelFromPicked(runEl);
+      if (holdExactPitch && heldPitch && input.mode !== "rise-run") {
+        input.mode = "rise-run";
+        input.riseFt = heldPitch.riseFt;
+        input.runFt = heldPitch.runFt;
+        input.riseLabel = heldPitch.riseLabel;
+        input.runLabel = heldPitch.runLabel;
+      }
     }
     if (tool.id === "concrete-block") {
       input.lengthFt = num("length");
@@ -310,7 +355,7 @@ export function initBatch1(tool) {
 
   function setExportReady(ready) {
     exportReady = Boolean(ready);
-    ["download-csv", "download-png"].forEach((id) => {
+    ["download-csv", "download-png", "copy-result"].forEach((id) => {
       const button = document.getElementById(id);
       if (button) button.disabled = !exportReady;
     });
@@ -332,6 +377,14 @@ export function initBatch1(tool) {
       return;
     }
     showResult(result);
+    if (tool.id === "roof-pitch" && result.pitch) {
+      heldPitch = {
+        riseFt: result.pitch.riseFt,
+        runFt: result.pitch.runFt,
+        riseLabel: document.getElementById("rise") ? labelFromPicked(document.getElementById("rise")) : "",
+        runLabel: labelFromPicked(document.getElementById(document.getElementById("mode").value === "rise-run" ? "run" : "run-shared")),
+      };
+    }
     const bare = `${location.origin}${location.pathname}`;
     const pin = document.getElementById("share-pinterest");
     const facebook = document.getElementById("share-facebook");
@@ -351,7 +404,18 @@ export function initBatch1(tool) {
       input.dataset.bound = "1";
       const eventName = input.tagName === "SELECT" || input.type === "checkbox" ? "change" : "input";
       input.addEventListener(eventName, () => {
-        if (input.type !== "checkbox" && input.tagName !== "SELECT") markParse(input);
+        if (input.id === "rise-unit" || input.id === "run-unit" || input.id === "run-shared-unit") {
+          const target = document.getElementById(input.id === "rise-unit" ? "rise" : input.id === "run-unit" ? "run" : "run-shared");
+          if (target) {
+            delete target.dataset.typed;
+            markParse(target);
+          }
+          holdExactPitch = false;
+        } else if (input.type !== "checkbox" && input.tagName !== "SELECT") {
+          markParse(input);
+          if (["rise", "run", "run-shared", "angle", "percent", "ratioRise", "ratioRun", "span"].includes(input.id)) holdExactPitch = false;
+        }
+        if (tool.id === "gallery-wall" && (input.id === "frameW" || input.id === "frameH")) syncGalleryFrames();
         refresh();
       });
     });
@@ -363,6 +427,10 @@ export function initBatch1(tool) {
 
   document.getElementById("unit-us")?.addEventListener("click", () => {
     unit = "us";
+    ["rise-unit", "run-unit", "run-shared-unit"].forEach((id) => {
+      const select = document.getElementById(id);
+      if (select) select.value = "ft";
+    });
     refreshUnitTags();
     document.querySelectorAll("#calculator input[data-canonical]").forEach((input) => {
       delete input.dataset.typed;
@@ -374,6 +442,10 @@ export function initBatch1(tool) {
   });
   document.getElementById("unit-metric")?.addEventListener("click", () => {
     unit = "metric";
+    ["rise-unit", "run-unit", "run-shared-unit"].forEach((id) => {
+      const select = document.getElementById(id);
+      if (select) select.value = "m";
+    });
     refreshUnitTags();
     document.querySelectorAll("#calculator input[data-canonical]").forEach((input) => {
       delete input.dataset.typed;
@@ -386,11 +458,19 @@ export function initBatch1(tool) {
 
   document.querySelectorAll("[data-mode]").forEach((button) => {
     button.addEventListener("click", () => {
+      if (heldPitch) holdExactPitch = true;
       document.getElementById("mode").value = button.dataset.mode;
       document.querySelectorAll("[data-mode]").forEach((chip) => chip.setAttribute("aria-pressed", chip === button ? "true" : "false"));
       document.querySelectorAll("[data-mode-fields]").forEach((block) => {
         block.hidden = !block.dataset.modeFields.split(" ").includes(button.dataset.mode);
       });
+      if (heldPitch && button.dataset.mode === "angle") {
+        const angle = document.getElementById("angle");
+        const degrees = Math.atan(heldPitch.riseFt / heldPitch.runFt) * (180 / Math.PI);
+        angle.dataset.canonical = String(storeNumber(degrees));
+        angle.dataset.invalid = "0";
+        angle.value = formatCanonical(degrees, "deg", unit) || degrees.toFixed(2);
+      }
       refresh();
     });
   });
@@ -418,15 +498,24 @@ export function initBatch1(tool) {
       if (input.type === "checkbox") return;
       input.value = "";
       delete input.dataset.canonical;
+      delete input.dataset.typed;
+      delete input.dataset.typedUnit;
+      input.dataset.invalid = "0";
+      input.removeAttribute("aria-invalid");
     });
+    document.querySelectorAll(".field-error").forEach((node) => { node.textContent = ""; });
+    document.querySelectorAll(".is-error").forEach((node) => node.classList.remove("is-error"));
     document.getElementById("result-list").textContent = "Enter your measurements to see the result.";
     document.getElementById("formula").textContent = "";
     document.querySelectorAll("#results .diagram-scroll").forEach((node) => { node.hidden = true; });
+    const note = document.getElementById("action-note");
+    if (note) note.textContent = "";
     lastSummary = "";
+    holdExactPitch = false;
     setExportReady(false);
   });
   document.getElementById("copy-result")?.addEventListener("click", async () => {
-    if (!lastSummary) return;
+    if (!exportReady || !lastSummary || document.getElementById("copy-result").disabled) return;
     try {
       await navigator.clipboard.writeText(lastSummary);
       document.getElementById("action-note").textContent = "Copied";
@@ -597,6 +686,26 @@ export function initBatch1(tool) {
     if (andRefresh) refresh();
   }
 
+  function syncGalleryFrames() {
+    const width = num("frameW");
+    const height = num("frameH");
+    if (!(width > 0) || !(height > 0)) return;
+    document.querySelectorAll("#frames .repeat").forEach((row) => {
+      const w = row.querySelector("[data-part='w']");
+      const h = row.querySelector("[data-part='h']");
+      w.dataset.canonical = String(width);
+      h.dataset.canonical = String(height);
+      w.dataset.invalid = "0";
+      h.dataset.invalid = "0";
+      delete w.dataset.typed;
+      delete h.dataset.typed;
+      showValue(w);
+      showValue(h);
+      delete row.dataset.x;
+      delete row.dataset.top;
+    });
+  }
+
   function syncGalleryGrid() {
     if (tool.id !== "gallery-wall") return;
     const cols = num("cols");
@@ -715,6 +824,12 @@ export function initBatch1(tool) {
     });
   }
 
+  if (tool.id === "roof-pitch") {
+    ["rise-unit", "run-unit", "run-shared-unit"].forEach((id) => {
+      const select = document.getElementById(id);
+      if (select) select.value = unit === "metric" ? "m" : "ft";
+    });
+  }
   refreshUnitTags();
   document.querySelectorAll("#calculator input[data-kind]").forEach((input) => {
     if (input.dataset.canonical) showValue(input);

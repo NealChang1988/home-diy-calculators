@@ -25,6 +25,22 @@ test("batch 1 worked examples match the published numbers", () => {
   assert.equal(lineValue(pitch, "Percent grade"), "50.00%");
   assert.equal(lineValue(pitch, "Angle"), "26.57°");
   assert.equal(lineValue(pitch, "Slope length"), "13.42 ft");
+  const inches = evaluate("roof-pitch", {
+    mode: "rise-run",
+    riseFt: 0.5,
+    runFt: 12,
+    riseLabel: "6 in",
+    runLabel: "12 ft",
+  });
+  assert.equal(lineValue(inches, "Pitch per 12"), "0.5:12");
+  assert.equal(lineValue(inches, "Percent grade"), "4.17%");
+  assert.equal(lineValue(inches, "Angle"), "2.39°");
+  assert.equal(lineValue(inches, "Slope length"), "12.01 ft");
+  assert.equal(lineValue(inches, "Rise"), "6 in");
+  assert.equal(lineValue(inches, "Run"), "12 ft");
+  assert.match(inches.formula, /6 in ÷ 12 ft/);
+  assert.match(inches.diagram, /rise 6 in/);
+  assert.match(inches.diagram, /run 12 ft/);
   const metricPitch = evaluate("roof-pitch", { ...exampleInput(NEW.find((tool) => tool.id === "roof-pitch")), unit: "metric" });
   assert.equal(lineValue(metricPitch, "Rise"), "1.8288 m");
   assert.equal(lineValue(metricPitch, "Run"), "3.6576 m");
@@ -43,6 +59,18 @@ test("batch 1 worked examples match the published numbers", () => {
   assert.equal(lineValue(gallery, "Left margin"), "33 in");
   assert.equal(lineValue(gallery, "Group top"), "81.5 in");
   assert.equal(lineValue(gallery, "Top-row nail height"), "77.5 in");
+  const resized = evaluate("gallery-wall", {
+    wallWIn: 120, wallHIn: 96, cols: 3, rows: 2, gapIn: 3, centerIn: 60, dropIn: 4,
+    frames: Array.from({ length: 6 }, (_, index) => ({ w: 14, h: 12, col: index % 3, row: Math.floor(index / 3) })),
+  });
+  assert.equal(lineValue(resized, "Group width"), "48 in");
+  assert.equal(lineValue(resized, "Group height"), "27 in");
+  const tooWide = evaluate("gallery-wall", {
+    wallWIn: 120, wallHIn: 96, cols: 3, rows: 2, gapIn: 3, centerIn: 60, dropIn: 4,
+    frames: Array.from({ length: 6 }, (_, index) => ({ w: 50, h: 20, col: index % 3, row: Math.floor(index / 3) })),
+  });
+  assert.equal(tooWide.ok, false);
+  assert.match(tooWide.errors[0].message, /outside the wall/);
 
   const pond = evaluate("pond-volume", exampleInput(NEW.find((tool) => tool.id === "pond-volume")));
   assert.equal(lineValue(pond, "Volume"), "96 cu ft");
@@ -189,7 +217,7 @@ test("batch 1 pages keep safety notes, word count, sitemap, and CSP", async () =
   const roofSvg = await readFile(path.join(outDir, "roof-pitch-calculator", "index.html"), "utf8");
   assert.match(roofSvg, /slope 13\.42 ft/);
   const pitch = evaluate("roof-pitch", exampleInput(NEW.find((tool) => tool.id === "roof-pitch")));
-  assert.match(pitch.formula, /6 ÷ 12/);
+  assert.match(pitch.formula, /6 ft ÷ 12 ft/);
   assert.match(pitch.diagram, /slope 13\.42 ft/);
 });
 

@@ -281,7 +281,9 @@ export function runRoofPitch(input) {
     return fail([{ field: "angle", message: "Enter an angle less than 90°. A 90° angle is a vertical face, not a slope." }]);
   }
   const pitchLabel = `${formatTrim(pitch.pitch12, 2)}:12`;
-  const ratioLabel = `${formatTrim(pitch.ratio.rise, 3)}:${formatTrim(pitch.ratio.run, 3)}`;
+  const ratioLabel = Number.isInteger(pitch.ratio.rise) && Number.isInteger(pitch.ratio.run)
+    ? `${pitch.ratio.rise}:${pitch.ratio.run}`
+    : `${formatTrim(pitch.ratio.rise, 2)}:${formatTrim(pitch.ratio.run, 2)}`;
   const slopeWork = unit === "metric"
     ? `√(${formatTrim(riseFt * FT_TO_M, 4)}² + ${formatTrim(runFt * FT_TO_M, 4)}²) = ${formatFixed(pitch.slopeFt * FT_TO_M, 2)} m`
     : `√(${formatTrim(riseFt, 3)}² + ${formatTrim(runFt, 3)}²) = ${formatFixed(pitch.slopeFt, 2)} ft`;
@@ -290,25 +292,27 @@ export function runRoofPitch(input) {
     { label: "Ratio", value: ratioLabel },
     { label: "Percent grade", value: `${formatFixed(pitch.percent, 2)}%` },
     { label: "Angle", value: `${formatFixed(pitch.angle, 2)}°`, emphasis: true },
-    { label: "Rise", value: lengthText(riseFt, unit, 4) },
-    { label: "Run", value: lengthText(runFt, unit, 4) },
+    { label: "Rise", value: input.riseLabel || lengthText(riseFt, unit, 4) },
+    { label: "Run", value: input.runLabel || lengthText(runFt, unit, 4) },
     { label: "Slope length", value: unit === "metric" ? `${formatFixed(pitch.slopeFt * FT_TO_M, 2)} m` : `${formatFixed(pitch.slopeFt, 2)} ft`, emphasis: true },
     { label: "Slope calculation", value: slopeWork },
   ];
   if (unit === "metric") {
     lines.push({ label: "Rise per 100 run", value: `${formatFixed(pitch.percent, 2)} cm per 100 cm` });
   }
+  const riseText = input.riseLabel || lengthText(riseFt, unit, 4);
+  const runText = input.runLabel || lengthText(runFt, unit, 4);
   const formula = unit === "metric"
-    ? `Pitch per 12 = ${formatTrim(riseFt * FT_TO_M, 4)} ÷ ${formatTrim(runFt * FT_TO_M, 4)} × 12 = ${pitchLabel}. Percent grade = ${formatFixed(pitch.percent, 2)}%. Angle = ${formatFixed(pitch.angle, 2)}°. Slope length = ${slopeWork}. Rise per 100 run = ${formatFixed(pitch.percent, 2)}.`
-    : `Pitch per 12 = ${formatTrim(riseFt, 3)} ÷ ${formatTrim(runFt, 3)} × 12 = ${pitchLabel}. Percent grade = ${formatFixed(pitch.percent, 2)}%. Angle = ${formatFixed(pitch.angle, 2)}°. Slope length = ${slopeWork}.`;
+    ? `Pitch per 12 = ${riseText} ÷ ${runText} × 12 = ${pitchLabel}. Percent grade = ${formatFixed(pitch.percent, 2)}%. Angle = ${formatFixed(pitch.angle, 2)}°. Slope length = ${slopeWork}. Rise per 100 run = ${formatFixed(pitch.percent, 2)}.`
+    : `Pitch per 12 = ${riseText} ÷ ${runText} × 12 = ${pitchLabel}. Percent grade = ${formatFixed(pitch.percent, 2)}%. Angle = ${formatFixed(pitch.angle, 2)}°. Slope length = ${slopeWork}.`;
   return finish(lines, formula, {
     pitch,
     pitchNote: PITCH_NOTE,
-    diagram: roofDiagram(pitch, unit),
+    diagram: roofDiagram(pitch, unit, riseText, runText),
   });
 }
 
-function roofDiagram(pitch, unit) {
+function roofDiagram(pitch, unit, riseText, runText) {
   const rise = unit === "metric" ? pitch.riseFt * FT_TO_M : pitch.riseFt;
   const run = unit === "metric" ? pitch.runFt * FT_TO_M : pitch.runFt;
   const slope = unit === "metric" ? pitch.slopeFt * FT_TO_M : pitch.slopeFt;
@@ -351,8 +355,8 @@ function roofDiagram(pitch, unit) {
   return `<svg class="pitch-svg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Right triangle of rise, run, and slope length." viewBox="0 0 420 270" width="420" height="270">
     <title>Rise, run, and slope length</title>
     <polygon points="${x0},${y0} ${x1},${y0} ${x1},${y1}" fill="#fffdf8" stroke="#8c3a2f" stroke-width="3"/>
-    <text x="${(x0 + x1) / 2}" y="${y0 + 24}" text-anchor="middle" font-size="14" fill="#241c18">run ${formatTrim(run, 2)} ${u}</text>
-    <text x="${x1 + 12}" y="${(y0 + y1) / 2}" font-size="14" fill="#241c18">rise ${formatTrim(rise, 2)} ${u}</text>
+    <text x="${(x0 + x1) / 2}" y="${y0 + 24}" text-anchor="middle" font-size="14" fill="#241c18">run ${runText || `${formatTrim(run, 2)} ${u}`}</text>
+    <text x="${x1 + 12}" y="${(y0 + y1) / 2}" font-size="14" fill="#241c18">rise ${riseText || `${formatTrim(rise, 2)} ${u}`}</text>
     <text x="${lx}" y="${ly}" text-anchor="middle" font-size="14" fill="#8a5a12">${slopeLabel}</text>
   </svg>`;
 }
@@ -469,7 +473,7 @@ export function runGalleryWall(input) {
     { label: "Top-row nail height", value: inchText(layout.placed[0]?.nail ?? 0, unit), emphasis: true, bar: true },
   ];
   if (layout.overflow) {
-    lines.push({ label: "Warning", value: "One or more frames sit outside the wall. Move or shrink those frames." });
+    return fail([{ field: "frameW", message: "One or more frames sit outside the wall. Reduce the frame size or move the frames back onto the wall." }]);
   }
   const formula = unit === "metric"
     ? `Group width = ${formatTrim(layout.groupW * 2.54, 2)} cm. Group height = ${formatTrim(layout.groupH * 2.54, 2)} cm. Side margins = (${formatTrim(wallW * 2.54, 2)} − ${formatTrim(layout.groupW * 2.54, 2)}) ÷ 2 = ${formatTrim(layout.left * 2.54, 2)} cm. Group top = ${formatTrim(center * 2.54, 2)} + ${formatTrim(layout.groupH * 2.54, 2)} ÷ 2 = ${formatTrim(layout.groupTop * 2.54, 2)} cm. Nail height = ${formatTrim((layout.placed[0]?.nail ?? 0) * 2.54, 2)} cm.`

@@ -456,6 +456,37 @@ button:disabled { opacity: 0.7; cursor: progress; }
 
 .table-scroll table { min-width: 28rem; }
 
+#layout-table {
+  max-width: 100%;
+  min-width: 0;
+}
+
+#layout-table .table-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+#layout-table th,
+#layout-table td {
+  white-space: nowrap;
+  padding: 0.4rem 0.28rem;
+}
+
+@media (min-width: 960px) {
+  #layout-table table {
+    width: 100%;
+    min-width: 0;
+    table-layout: fixed;
+  }
+}
+
+@media (max-width: 959px) {
+  #layout-table table {
+    width: max-content;
+    min-width: 34rem;
+  }
+}
+
 .waste-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; }
 
 .waste-row .field { flex: 1 1 12rem; }
