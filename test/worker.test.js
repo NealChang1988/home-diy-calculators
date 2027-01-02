@@ -21,14 +21,14 @@ test("preview NOINDEX sends noindex and Disallow", async () => {
     NOINDEX: "1",
     ASSETS: assets("User-agent: *\nAllow: /\n"),
   });
-  assert.equal(robots.headers.get("X-Robots-Tag"), "noindex");
+  assert.equal(robots.headers.get("X-Robots-Tag"), "noindex, nofollow");
   assert.equal(await robots.text(), robotsDisallow());
 
   const page = await handle(new Request("https://preview.example/"), {
     NOINDEX: "true",
     ASSETS: assets("<p>ok</p>"),
   });
-  assert.equal(page.headers.get("X-Robots-Tag"), "noindex");
+  assert.equal(page.headers.get("X-Robots-Tag"), "noindex, nofollow");
   assert.equal(await page.text(), "<p>ok</p>");
 });
 

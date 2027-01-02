@@ -14,13 +14,14 @@ import {
   exampleResult,
   toolById,
 } from "../src/catalog.js";
+import { batch1CalculatorHtml, backlinkHtml } from "../src/batch1-ui.js";
 import { formatCanonical, unitLabel } from "../src/engines.js";
 import { faviconSvg, iconPng, ogPng } from "./png.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 export function normalizeSiteUrl(raw) {
-  const value = raw || "http://127.0.0.1:8787";
+  const value = raw || "https://diyhomecalcs.com";
   let url;
   try {
     url = new URL(value);
@@ -510,7 +511,7 @@ function documentHtml({
   ${structured}
   <script src="/analytics.js"></script>
 </head>
-<body${toolId ? ` data-tool="${esc(toolId)}"` : ""}${home ? ' class="home"' : ""}>
+<body${toolId ? ` data-tool="${esc(toolId)}"` : ""}${home ? ' class="home"' : ""}${TOOLS.find((tool) => tool.id === toolId)?.batch1 ? ' class="batch1"' : ""}>
   <div class="wrap">
     ${body}
   </div>
@@ -531,11 +532,11 @@ function infoPage({ title, description, purpose, sections, currentPath }) {
     ${footerHtml()}`;
 }
 
-const CSP = "default-src 'self'; script-src 'self' https://www.googletagmanager.com https://static.cloudflareinsights.com; style-src 'self'; img-src 'self' data: https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://www.google.com; font-src 'self'; connect-src 'self' https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://www.google.com https://cloudflareinsights.com; form-action 'none'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'";
+const CSP = "default-src 'self'; script-src 'self' https://www.googletagmanager.com https://static.cloudflareinsights.com; style-src 'self'; img-src 'self' data: blob: https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://www.google.com; font-src 'self'; connect-src 'self' blob: https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://www.google.com https://cloudflareinsights.com; form-action 'none'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'";
 
 export async function buildSite({ outDir = path.join(root, "dist"), siteUrl, noindex } = {}) {
   const explicit = siteUrl || process.env.SITE_URL;
-  if (!explicit) console.warn("SITE_URL is not set. Using http://127.0.0.1:8787 for canonical, sitemap, and og:image URLs.");
+  if (!explicit) console.warn("SITE_URL is not set. Using https://diyhomecalcs.com for canonical, sitemap, and og:image URLs.");
   const origin = normalizeSiteUrl(explicit);
   const blockIndex = noindex ?? noindexRequested();
   await mkdir(outDir, { recursive: true });
@@ -551,9 +552,10 @@ export async function buildSite({ outDir = path.join(root, "dist"), siteUrl, noi
       <main>
         ${finder}
         <h1>${esc(tool.name)}</h1>
-        ${calculatorHtml(tool, result)}
+        ${tool.batch1 ? batch1CalculatorHtml(tool, result) : calculatorHtml(tool, result)}
         ${catalog}
         ${relatedHtml(tool.related)}
+        ${backlinkHtml(tool)}
       </main>
       ${footerHtml()}`;
     const file = outputFile(tool.path);
@@ -579,7 +581,7 @@ export async function buildSite({ outDir = path.join(root, "dist"), siteUrl, noi
     canonical: `${origin}/about`,
     ogImage: `${origin}/og/about.png`,
     noindex: blockIndex,
-    jsonLd: pageJsonLd(origin, "About", "/about", "Home DIY Material Calculators estimates how much material to buy. The math runs in your browser."),
+    jsonLd: null,
     body: infoPage({
       title: "About",
       purpose: "This site estimates how much material to buy for yard and home projects.",
@@ -593,7 +595,7 @@ export async function buildSite({ outDir = path.join(root, "dist"), siteUrl, noi
     canonical: `${origin}/privacy`,
     ogImage: `${origin}/og/privacy.png`,
     noindex: blockIndex,
-    jsonLd: pageJsonLd(origin, "Privacy Policy", "/privacy", "Numbers you type stay in your browser. This site uses Google Analytics 4 for anonymous visit counts."),
+    jsonLd: null,
     body: infoPage({
       title: "Privacy Policy",
       purpose: "Your measurements stay on this device.",
@@ -629,6 +631,9 @@ export async function buildSite({ outDir = path.join(root, "dist"), siteUrl, noi
   await cp(path.join(root, "src", "engines.js"), path.join(outDir, "engines.js"));
   await cp(path.join(root, "src", "calculate.js"), path.join(outDir, "calculate.js"));
   await cp(path.join(root, "src", "catalog.js"), path.join(outDir, "catalog.js"));
+  await cp(path.join(root, "src", "batch1.js"), path.join(outDir, "batch1.js"));
+  await cp(path.join(root, "src", "batch1-app.js"), path.join(outDir, "batch1-app.js"));
+  await cp(path.join(root, "src", "batch1-catalog.js"), path.join(outDir, "batch1-catalog.js"));
   await cp(path.join(root, "src", "styles.css"), path.join(outDir, "styles.css"));
   await writeFile(path.join(outDir, "favicon.svg"), faviconSvg);
   await writeFile(path.join(outDir, "favicon-32.png"), iconPng(32));
@@ -657,22 +662,34 @@ export async function buildSite({ outDir = path.join(root, "dist"), siteUrl, noi
     "  Permissions-Policy: camera=(), microphone=(), geolocation=()",
     "  Strict-Transport-Security: max-age=31536000; includeSubDomains",
   ];
-  if (blockIndex) headerLines.push("  X-Robots-Tag: noindex");
+  if (blockIndex) headerLines.push("  X-Robots-Tag: noindex, nofollow");
   await writeFile(path.join(outDir, "_headers"), `${headerLines.join("\n")}\n`);
   await writeFile(
     path.join(outDir, "robots.txt"),
     blockIndex
       ? "User-agent: *\nDisallow: /\n"
-      : `User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`,
+      : `User-agent: *\nAllow: /\n\nUser-agent: OAI-SearchBot\nAllow: /\n\nUser-agent: ChatGPT-User\nAllow: /\n\nUser-agent: PerplexityBot\nAllow: /\n\nUser-agent: Claude-SearchBot\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`,
   );
+  const lastmod = "2027-01-02";
+  const touched = new Set([
+    "/",
+    "/gravel-driveway-calculator/",
+    "/roofing-calculator/",
+    "/drywall-calculator/",
+    "/paint-calculator/",
+    "/cubic-feet-calculator/",
+    "/plywood-calculator/",
+    "/compost-calculator/",
+    ...TOOLS.filter((tool) => tool.batch1).map((tool) => tool.path),
+  ]);
   const urls = [
-    ...TOOLS.map((tool) => `${origin}${tool.path}`),
-    `${origin}/about`,
-    `${origin}/privacy`,
+    ...TOOLS.map((tool) => ({ loc: `${origin}${tool.path}`, path: tool.path })),
+    { loc: `${origin}/about`, path: "/about" },
+    { loc: `${origin}/privacy`, path: "/privacy" },
   ];
   await writeFile(path.join(outDir, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${urls.map((loc) => `  <url><loc>${loc}</loc></url>`).join("\n")}
+${urls.map((item) => `  <url><loc>${item.loc}</loc>${touched.has(item.path) ? `<lastmod>${lastmod}</lastmod>` : ""}</url>`).join("\n")}
 </urlset>
 `);
   return { outDir, origin, noindex: blockIndex };

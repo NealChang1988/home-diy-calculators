@@ -40,6 +40,7 @@ import {
   volumeEngine,
   wallpaperRolls,
 } from "./engines.js";
+import { BATCH1_IDS, evaluateBatch1 } from "./batch1.js";
 
 function fail(errors) {
   return { ok: false, errors, lines: [], summary: "", formula: "" };
@@ -894,6 +895,7 @@ export function evaluate(id, input = {}) {
     if (id === "wainscot") return runWainscot(input);
     if (id === "batten") return runBatten(input);
     if (id === "baseboard") return runBaseboard(input);
+    if (BATCH1_IDS.includes(id)) return evaluateBatch1(id, input);
     return fail([{ field: "tool", message: "This calculator is not available." }]);
   } catch {
     return fail([{ field: "tool", message: "Check the highlighted fields and enter a number in range." }]);

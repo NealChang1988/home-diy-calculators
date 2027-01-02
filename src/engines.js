@@ -502,6 +502,10 @@ export function formatCanonical(value, kind, unit) {
       return trimPlain((n * FT2_TO_M2) / L_PER_GAL);
     case "density":
       return String(kgPerCubicMeter(n));
+    case "lbft3":
+      return trimPlain(n * 16.01846337396);
+    case "in3":
+      return trimPlain(n / 61.0237);
     case "rate":
       return trimPlain(((n * KG_PER_LB) / (1000 * FT2_TO_M2)) * 100);
     case "yd3":
@@ -529,6 +533,12 @@ export function unitLabel(kind, unit) {
       return metric ? "m²/L" : "sq ft/gal";
     case "density":
       return metric ? "kg/m³" : "tons/yd³";
+    case "lbft3":
+      return metric ? "kg/m³" : "lb/cu ft";
+    case "in3":
+      return metric ? "L" : "cu in";
+    case "deg":
+      return "°";
     case "rate":
       return metric ? "kg/100 m²" : "lb/1,000 sq ft";
     case "yd3":
@@ -568,6 +578,8 @@ export function parseCanonical(text, kind, unit) {
     if (kind === "area" || kind === "coverage") value /= FT2_TO_M2;
     else if (kind === "galCoverage") value = (value * L_PER_GAL) / FT2_TO_M2;
     else if (kind === "density") value = (value * M3_PER_YD3) / (LB_PER_SHORT_TON * KG_PER_LB);
+    else if (kind === "lbft3") value /= 16.01846337396;
+    else if (kind === "in3") value *= 61.0237;
     else if (kind === "rate") value = ((value / 100) * 1000 * FT2_TO_M2) / KG_PER_LB;
     else if (kind === "yd3") value /= M3_PER_YD3;
     else if (kind === "ton") value = shortTonsFromMetric(value);
