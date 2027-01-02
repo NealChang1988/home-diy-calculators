@@ -1,4 +1,6 @@
 import { evaluate } from "./calculate.js";
+import { BATCH1_TOOLS } from "./batch1-catalog.js";
+import { defaultFrames } from "./batch1.js";
 
 export const DISCLAIMER = "This is a material estimate. Check product labels and local requirements before you buy or build.";
 export const EMAIL = "alan.chang198807@gmail.com";
@@ -214,6 +216,7 @@ export const TOOLS = [
     after: "200 cu ft, 7.407 cu yd, 10.37 tons.",
     length: 12, width: 50, depth: 4, tons: true, density: 1.4, bags: true, bag: 0.5,
     related: ["gravel", "rock", "pea-gravel", "tons"],
+    backlinks: [{ href: "/asphalt-calculator/", name: "Asphalt Calculator" }],
     faqs: [
       { q: "How much gravel is in the example?", a: "12 ft by 50 ft at 4 in is 200 cubic feet, 7.407 cubic yards, and 10.37 tons." },
       { q: "Does this stack more than one layer?", a: "No. Enter the single depth you want to buy. The result is that one layer." },
@@ -298,6 +301,7 @@ export const TOOLS = [
     length: 1, width: 1, depth: 1, bags: true, bag: 1, tons: false,
     areas: { shapes: ["area", "rect", "circle", "triangle"], initial: [{ shape: "area", areaFt2: 500 }] },
     related: ["soil", "mulch", "sand", "seed"],
+    backlinks: [{ href: "/potting-mix-calculator/", name: "Potting Mix Calculator" }],
     faqs: [
       { q: "How many bags cover 500 sq ft at 1 in?", a: "41.667 cubic feet, 1.543 cubic yards, and 42 bags of 1 cu ft." },
       { q: "Can I enter a bed instead of a square-foot total?", a: "Yes. Change Shape to Rectangle, Circle, or Triangle." },
@@ -341,6 +345,7 @@ export const TOOLS = [
     fields: [],
     limits: "Each side can be up to 10,000 ft (3,048 m). Height can be more than 36 in on this page.",
     related: ["cubic-yard", "tons", "soil", "sand"],
+    backlinks: [{ href: "/pond-volume-calculator/", name: "Pond Volume Calculator" }],
     faqs: [
       { q: "What is 24 by 18 by 12 in?", a: "3 cubic feet." },
       { q: "What is a 10 by 12 by 8 ft room?", a: "960 cubic feet. Type 10 ft, 12 ft, and 8 ft in the three fields." },
@@ -495,6 +500,7 @@ export const TOOLS = [
       { id: "bundles", key: "bundlesPerSquare", label: "Bundles per square", kind: "number", value: 3, hint: SUPPLIER },
     ],
     related: ["siding", "plywood", "deck", "fence"],
+    backlinks: [{ href: "/roof-pitch-calculator/", name: "Roof Pitch Calculator" }],
     faqs: [
       { q: "What does a 40 by 30 ft roof at 6/12 need?", a: "The pitch factor is 1.118. The roof is 1,341.6 sq ft. With 10% extra that is 1,475.8 sq ft, 14.76 squares, and 45 bundles." },
       { q: "What is a square?", a: "One square is 100 square feet of roof." },
@@ -570,6 +576,7 @@ export const TOOLS = [
       waste(10),
     ],
     related: ["board-foot", "deck", "linear", "siding"],
+    backlinks: [{ href: "/cutting-list-calculator/", name: "Cutting List Calculator" }],
     faqs: [
       { q: "How many 4×8 sheets cover 12 by 16 ft?", a: "192 sq ft, plus 10%, is 211.2 sq ft. That is 7 sheets." },
       { q: "Can I switch sheet size?", a: "Yes. Choose 4×8, 4×10, or 4×12." },
@@ -621,6 +628,7 @@ export const TOOLS = [
       { id: "coverage", key: "coverageFt2", label: "Coverage per gallon", labelMetric: "Coverage per liter", kind: "galCoverage", value: 350, hint: `Cans often list 250 to 400 sq ft. ${SUPPLIER}`, hintMetric: `Cans often list 6 to 10 m²/L. ${SUPPLIER}` },
     ],
     related: ["drywall", "wallpaper", "flooring", "tile"],
+    backlinks: [{ href: "/gallery-wall-layout/", name: "Gallery Wall Layout" }],
     faqs: [
       { q: "How much paint does the example room need?", a: "The walls are 416 sq ft before openings and 366 sq ft after one door and two windows. Two coats need 2.091 gallons: 2 gallons and 1 quart, or 3 gallons if you only buy gallons." },
       { q: "Does this include the ceiling?", a: "No. It is the wall perimeter times the wall height, minus the doors and windows you enter." },
@@ -700,6 +708,10 @@ export const TOOLS = [
       waste(10),
     ],
     related: ["paint", "insulation", "wallpaper", "tile"],
+    backlinks: [
+      { href: "/concrete-block-calculator/", name: "Concrete Block Calculator" },
+      { href: "/stud-calculator/", name: "Stud Calculator" },
+    ],
     faqs: [
       { q: "How many sheets does the example need?", a: "Walls are 416 sq ft and the ceiling is 168 sq ft, so 584 sq ft. With 10% extra, buy 21 sheets of 4×8 or 14 sheets of 4×12." },
       { q: "Can I leave the ceiling out?", a: "Uncheck Include the ceiling. The count uses the walls only." },
@@ -861,10 +873,26 @@ export const TOOLS = [
   },
 ];
 
+function insertAfter(id, tools) {
+  const index = TOOLS.findIndex((tool) => tool.id === id);
+  TOOLS.splice(index + 1, 0, ...tools);
+}
+
+insertAfter("driveway", BATCH1_TOOLS.filter((tool) => tool.id === "asphalt"));
+insertAfter("compost", BATCH1_TOOLS.filter((tool) => tool.id === "pond-volume" || tool.id === "potting-mix"));
+insertAfter("roof", BATCH1_TOOLS.filter((tool) => tool.id === "roof-pitch"));
+insertAfter("plywood", BATCH1_TOOLS.filter((tool) => tool.id === "cutting-list"));
+insertAfter("drywall", BATCH1_TOOLS.filter((tool) => tool.id === "concrete-block" || tool.id === "stud" || tool.id === "gallery-wall"));
+
 for (const tool of TOOLS) {
   if (tool.fieldsExtra) {
     tool.fields = [...tool.fieldsExtra, ...tool.fields];
     delete tool.fieldsExtra;
+  }
+  if (tool.batch1 && !tool.limits) {
+    tool.limits = tool.fields?.some((field) => field.id === "waste")
+      ? "Extra (%) can be from 0 to 30."
+      : "";
   }
   if (!tool.limits) {
     const ids = new Set((tool.fields || []).map((field) => field.id));
@@ -895,6 +923,83 @@ export function toolById(id) {
 
 export function exampleInput(tool) {
   const input = { unit: "us" };
+  if (tool.id === "asphalt") {
+    input.areas = [{ lengthFt: 36, widthFt: 9 }];
+    input.thicknessIn = 2;
+    input.densityLbFt3 = 150;
+    input.wastePct = 0;
+    return input;
+  }
+  if (tool.id === "roof-pitch") {
+    return { unit: "us", mode: "rise-run", riseFt: 6, runFt: 12, useSpan: false, spanFt: 24, angleDeg: 26.565, percentGrade: 50, ratioRise: 6, ratioRun: 12 };
+  }
+  if (tool.id === "concrete-block") {
+    return {
+      unit: "us",
+      lengthFt: 16,
+      heightFt: 8,
+      blockLIn: 16,
+      blockHIn: 8,
+      openings: [{ widthFt: 4, heightFt: 8 }],
+      wastePct: 0,
+    };
+  }
+  if (tool.id === "gallery-wall") {
+    return {
+      unit: "us",
+      wallWIn: 120,
+      wallHIn: 96,
+      cols: 3,
+      rows: 2,
+      gapIn: 3,
+      centerIn: 60,
+      dropIn: 4,
+      frames: defaultFrames(3, 2, 16, 20),
+    };
+  }
+  if (tool.id === "pond-volume") {
+    return {
+      unit: "us",
+      ponds: [{ shape: "rect", lengthFt: 8, widthFt: 6, depthMode: "readings", readings: [1.5, 2, 2.5], depthFt: 2 }],
+    };
+  }
+  if (tool.id === "stud") {
+    return {
+      unit: "us",
+      lengthFt: 12,
+      heightFt: 8,
+      spacingIn: 16,
+      extraStuds: 0,
+      plateLayers: 3,
+      boardFt: 8,
+      wastePct: 0,
+    };
+  }
+  if (tool.id === "cutting-list") {
+    return {
+      unit: "us",
+      sheetWIn: 96,
+      sheetHIn: 48,
+      kerfIn: 0.125,
+      trimIn: 0,
+      rotate: false,
+      parts: [{ w: 30, h: 23, count: 8 }],
+    };
+  }
+  if (tool.id === "potting-mix") {
+    return {
+      unit: "us",
+      groups: [{ shape: "rect", lengthIn: 20, widthIn: 10, depthIn: 8, qty: 2 }],
+      existingCuIn: 0,
+      bagFt3: 1,
+      wastePct: 0,
+      mix: [
+        { name: "Base mix", ratio: 2, on: true },
+        { name: "Compost", ratio: 1, on: true },
+        { name: "Perlite", ratio: 1, on: true },
+      ],
+    };
+  }
   if (tool.areas) input.areas = tool.areas.initial.map((area) => ({ ...area }));
   if (tool.boxes) {
     input.boxes = tool.boxes.initial.map((box) => {

@@ -446,6 +446,74 @@ button:disabled { opacity: 0.7; cursor: progress; }
 
 .diagram svg { max-width: 100%; height: auto; display: block; }
 
+.diagram-scroll, .table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 0 0 0.75rem;
+}
+
+.diagram-scroll svg { max-width: 100%; height: auto; display: block; }
+
+.table-scroll table { min-width: 28rem; }
+
+.waste-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; }
+
+.waste-row .field { flex: 1 1 12rem; }
+
+.mode-row { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.75rem; }
+
+.mode-row .chip {
+  min-height: var(--tap);
+  padding: 0.35rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  color: inherit;
+}
+
+.mode-row .chip[aria-pressed="true"] { background: var(--primary); color: #fff; }
+
+.unit-pick { display: flex; gap: 0.35rem; }
+
+.unit-pick input { flex: 1 1 auto; }
+
+.unit-pick select { width: 5.5rem; min-height: var(--tap); }
+
+.guide, .backlinks { margin-top: 1.25rem; }
+
+.guide p, .backlinks { overflow-wrap: break-word; }
+
+.safety-note { font-weight: 700; }
+
+body.batch1 .take-row,
+body.batch1 .share-row,
+body.batch1 .mode-row,
+body.batch1 .shape-chips {
+  flex-wrap: wrap;
+}
+
+body.batch1 .shape-chips .chip {
+  flex: 1 1 calc(50% - 0.35rem);
+  min-width: calc(50% - 0.35rem);
+  white-space: normal;
+  height: auto;
+}
+
+body.batch1 .table-scroll,
+body.batch1 .diagram-scroll,
+body.batch1 .actions,
+body.batch1 .action-group {
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 959px) {
+  body.batch1 .take-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
 .defaults, .same-material { margin: 0.35rem 0; }
 
 .stat-label { margin: 0; }

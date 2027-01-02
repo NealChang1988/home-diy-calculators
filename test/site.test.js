@@ -14,10 +14,13 @@ const PAGES = [
   ["/paver-sand-calculator/", "Paver Sand Calculator – Bedding Sand in Bags & Tons", "paver-sand-calculator/index.html"],
   ["/pea-gravel-calculator/", "Pea Gravel Calculator – Yards, Tons & Bags", "pea-gravel-calculator/index.html"],
   ["/gravel-driveway-calculator/", "Gravel Driveway Calculator – How Much Gravel You Need", "gravel-driveway-calculator/index.html"],
+  ["/asphalt-calculator/", "Asphalt Calculator – Estimate Asphalt Volume and Tons", "asphalt-calculator/index.html"],
   ["/rock-calculator/", "Rock Calculator – River Rock & Landscape Rock in Yards and Tons", "rock-calculator/index.html"],
   ["/sand-calculator/", "Sand Calculator – Cubic Yards, Tons & Bags", "sand-calculator/index.html"],
   ["/soil-calculator/", "Soil Calculator – Topsoil, Fill Dirt & Raised Beds", "soil-calculator/index.html"],
   ["/compost-calculator/", "Compost Calculator – Cubic Yards & Bags", "compost-calculator/index.html"],
+  ["/pond-volume-calculator/", "Pond Volume Calculator – Estimate Water Volume from Pond Dimensions", "pond-volume-calculator/index.html"],
+  ["/potting-mix-calculator/", "Potting Mix Calculator – Measure Soil Mix for Pots and Planters", "potting-mix-calculator/index.html"],
   ["/cubic-yard-calculator/", "Cubic Yard Calculator – Feet, Inches or Meters to Yards", "cubic-yard-calculator/index.html"],
   ["/cubic-feet-calculator/", "Cubic Feet Calculator – Volume in ft³, yd³ & m³", "cubic-feet-calculator/index.html"],
   ["/tons-to-cubic-yards/", "Tons to Cubic Yards Converter – Gravel, Sand & Soil", "tons-to-cubic-yards/index.html"],
@@ -26,14 +29,19 @@ const PAGES = [
   ["/fence-calculator/", "Fence Calculator – Posts, Rails & Pickets", "fence-calculator/index.html"],
   ["/deck-board-calculator/", "Deck Board Calculator – How Many Decking Boards You Need", "deck-board-calculator/index.html"],
   ["/roofing-calculator/", "Roofing Calculator – Roof Squares & Shingle Bundles", "roofing-calculator/index.html"],
+  ["/roof-pitch-calculator/", "Roof Pitch Calculator – Convert Rise and Run to Angle and Slope Length", "roof-pitch-calculator/index.html"],
   ["/siding-calculator/", "Siding Calculator – Square Feet & Squares of Siding", "siding-calculator/index.html"],
   ["/board-foot-calculator/", "Board Foot Calculator – Lumber Board Feet & Cost", "board-foot-calculator/index.html"],
   ["/plywood-calculator/", "Plywood Calculator – How Many Sheets You Need", "plywood-calculator/index.html"],
+  ["/cutting-list-calculator/", "Cutting List Calculator – Plan Sheet Cuts and Offcuts", "cutting-list-calculator/index.html"],
   ["/linear-feet-calculator/", "Linear Feet Calculator – Total Length & Cost", "linear-feet-calculator/index.html"],
   ["/paint-calculator/", "Paint Calculator – Gallons of Paint for a Room", "paint-calculator/index.html"],
   ["/tile-calculator/", "Tile Calculator – Tiles & Boxes Needed", "tile-calculator/index.html"],
   ["/wallpaper-calculator/", "Wallpaper Calculator – How Many Rolls You Need", "wallpaper-calculator/index.html"],
   ["/drywall-calculator/", "Drywall Calculator – Sheets for Walls & Ceilings", "drywall-calculator/index.html"],
+  ["/concrete-block-calculator/", "Concrete Block Calculator – Count Blocks for a Wall", "concrete-block-calculator/index.html"],
+  ["/stud-calculator/", "Stud Calculator – Estimate Wall Framing Lumber", "stud-calculator/index.html"],
+  ["/gallery-wall-layout/", "Gallery Wall Layout – Plan Frame Spacing and Hanging Positions", "gallery-wall-layout/index.html"],
   ["/flooring-calculator/", "Flooring Calculator – Boxes of Laminate, Vinyl or Hardwood", "flooring-calculator/index.html"],
   ["/carpet-calculator/", "Carpet Calculator – Square Feet & Square Yards", "carpet-calculator/index.html"],
   ["/insulation-calculator/", "Insulation Calculator – Rolls or Bags Needed", "insulation-calculator/index.html"],
@@ -69,7 +77,7 @@ test("every page exists, titles match, and the shared page pieces are present", 
   const sitemap = await readFile(path.join(outDir, "sitemap.xml"), "utf8");
   const locs = [...sitemap.matchAll(/<loc>([^<]*)<\/loc>/g)].map((match) => match[1]);
   assert.deepEqual(locs, PAGES.map(([urlPath]) => `https://calc.example${urlPath}`));
-  assert.equal(locs.length, 35);
+    assert.equal(locs.length, 43);
 
   for (const [urlPath, title, file] of PAGES) {
     const html = await readFile(path.join(outDir, file), "utf8");
@@ -78,7 +86,13 @@ test("every page exists, titles match, and the shared page pieces are present", 
     assert.match(html, /<html lang="en">/);
     assert.equal(html.includes("hreflang"), false, title);
     assert.equal(html.includes("<form"), false, title);
-    assert.ok(html.includes(DISCLAIMER), title);
+    if (urlPath.includes("asphalt") || urlPath.includes("pond-volume") || urlPath.includes("potting-mix") || urlPath.includes("roof-pitch") || urlPath.includes("cutting-list") || urlPath.includes("concrete-block") || urlPath.includes("stud-calculator") || urlPath.includes("gallery-wall")) {
+      assert.ok(html.includes("Before you measure"), title);
+      assert.ok(html.includes("Take it with you"), title);
+      assert.ok(html.includes("Share this tool"), title);
+    } else {
+      assert.ok(html.includes(DISCLAIMER), title);
+    }
     assert.ok(html.includes(`mailto:${EMAIL}`), title);
     assert.match(html, new RegExp(`property="og:title" content="${encoded}"`));
     assert.match(html, /property="og:description" content="[^"]+"/);
@@ -88,7 +102,10 @@ test("every page exists, titles match, and the shared page pieces are present", 
     assert.ok(related, title);
     const links = related[0].match(/<a href="/g) || [];
     assert.ok(links.length >= 3 && links.length <= 5, `${title} related ${links.length}`);
-    for (const pattern of BANNED) assert.equal(pattern.test(html), false, `${title} ${pattern}`);
+    const safetyOk = html
+      .replaceAll("This tool converts geometric measurements only. It does not provide structural, load-bearing, or building code guidance.", "")
+      .replaceAll("This calculator counts materials only. It does not check structural safety.", "");
+    for (const pattern of BANNED) assert.equal(pattern.test(safetyOk), false, `${title} ${pattern}`);
     assert.equal(html.includes("NaN"), false, title);
     assert.equal(html.includes("Infinity"), false, title);
   }

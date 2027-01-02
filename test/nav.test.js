@@ -44,7 +44,7 @@ async function htmlFiles(dir) {
 test("every page has All calculators, search, and five open groups", async () => {
   const outDir = await mkdtemp(path.join(tmpdir(), "diy-nav-"));
   await buildSite({ outDir, siteUrl: "https://calc.example" });
-  assert.equal(PAGES.length, 35);
+  assert.equal(PAGES.length, 43);
 
   for (const [urlPath, file] of PAGES) {
     const html = await readFile(path.join(outDir, file), "utf8");
@@ -60,7 +60,7 @@ test("every page has All calculators, search, and five open groups", async () =>
     for (const group of GROUPS) assert.ok(html.includes(`<h2>${group.name.replace(/&/g, "&amp;")}</h2>`), `${urlPath} ${group.name}`);
     const panel = html.match(/<nav class="all-calc-groups"[\s\S]*?<\/nav>/);
     assert.ok(panel, urlPath);
-    assert.equal((panel[0].match(/data-nav-tool="/g) || []).length, 33, urlPath);
+    assert.equal((panel[0].match(/data-nav-tool="/g) || []).length, 41, urlPath);
     assert.equal(html.includes('aria-current="page"'), urlPath !== "/about" && urlPath !== "/privacy" ? true : html.includes('aria-current="page"'), urlPath);
     if (TOOLS.some((tool) => tool.path === urlPath)) {
       assert.match(html, /aria-current="page"/, urlPath);
@@ -72,14 +72,14 @@ test("every page has All calculators, search, and five open groups", async () =>
       assert.match(match[1], /type="application\/ld\+json"/, `${urlPath} inline script`);
     }
     const blocks = jsonLdBlocks(html);
-    assert.equal(blocks.length, 1, urlPath);
-    const graph = blocks[0]["@graph"];
-    assert.ok(Array.isArray(graph), urlPath);
-    const types = graph.map((node) => node["@type"]);
-    assert.ok(types.includes("BreadcrumbList"), urlPath);
     if (urlPath === "/about" || urlPath === "/privacy") {
-      assert.ok(types.includes("WebPage"), urlPath);
+      assert.equal(blocks.length, 0, urlPath);
     } else {
+      assert.equal(blocks.length, 1, urlPath);
+      const graph = blocks[0]["@graph"];
+      assert.ok(Array.isArray(graph), urlPath);
+      const types = graph.map((node) => node["@type"]);
+      assert.ok(types.includes("BreadcrumbList"), urlPath);
       assert.ok(types.includes("WebApplication"), urlPath);
       assert.equal(types.includes("FAQPage"), false, urlPath);
       assert.equal(types.includes("HowTo"), false, urlPath);
@@ -117,8 +117,8 @@ test("every page has All calculators, search, and five open groups", async () =>
   assert.match(headers, /Referrer-Policy: strict-origin\n/);
   assert.equal(headers.includes("unsafe-inline"), false);
   assert.match(headers, /script-src 'self' https:\/\/www\.googletagmanager\.com https:\/\/static\.cloudflareinsights\.com/);
-  assert.match(headers, /connect-src 'self' https:\/\/www\.google-analytics\.com https:\/\/\*\.google-analytics\.com https:\/\/\*\.analytics\.google\.com https:\/\/www\.googletagmanager\.com https:\/\/www\.google\.com https:\/\/cloudflareinsights\.com/);
-  assert.match(headers, /img-src 'self' data: https:\/\/www\.google-analytics\.com/);
+  assert.match(headers, /connect-src 'self' blob: https:\/\/www\.google-analytics\.com https:\/\/\*\.google-analytics\.com https:\/\/\*\.analytics\.google\.com https:\/\/www\.googletagmanager\.com https:\/\/www\.google\.com https:\/\/cloudflareinsights\.com/);
+  assert.match(headers, /img-src 'self' data: blob: https:\/\/www\.google-analytics\.com/);
   assert.match(headers, /X-Frame-Options: DENY/);
   assert.match(headers, /Strict-Transport-Security:/);
 

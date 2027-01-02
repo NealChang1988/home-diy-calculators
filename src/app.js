@@ -1,3 +1,4 @@
+import { initBatch1 } from "./batch1-app.js";
 import { toolById } from "./catalog.js";
 import { evaluate, summaryText } from "./calculate.js";
 import {
@@ -1348,6 +1349,7 @@ function initChrome() {
   const metric = document.getElementById("unit-metric");
   if (us && metric && tool) {
     us.addEventListener("click", () => {
+      if (tool?.batch1) return;
       if (unit === "us") return;
       unit = "us";
       setPressed();
@@ -1357,6 +1359,7 @@ function initChrome() {
       track("unit_toggle", { unit: "us" });
     });
     metric.addEventListener("click", () => {
+      if (tool?.batch1) return;
       if (unit === "metric") return;
       unit = "metric";
       setPressed();
@@ -1603,4 +1606,5 @@ async function copyText(text) {
 }
 
 initChrome();
-if (tool) initCalculator();
+if (tool?.batch1) initBatch1(tool);
+else if (tool) initCalculator();

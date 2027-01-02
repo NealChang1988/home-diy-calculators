@@ -95,6 +95,7 @@
       allow_ad_personalization_signals: false,
       page_location: cleanLocation,
       page_referrer: cleanReferrer,
+      npa: true,
     });
     sendPageView();
     pending.splice(0).forEach(function (item) {
